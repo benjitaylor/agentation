@@ -1,10 +1,11 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const directory = mkdtempSync(join(tmpdir(), 'agentation-http-policy-'));
+process.env.AGENTATION_ATTACHMENTS_DIR = join(directory, 'images');
 process.env.AGENTATION_TEST_DB_PATH = join(directory, 'test.db');
 const { startHttpServer, setCloudApiKey, setHttpBaseUrl } = require('../.test-dist/http-entry.js');
 after(() => rmSync(directory, { recursive: true, force: true }));
@@ -35,6 +36,26 @@ test('attribute-only selections accept an empty string comment and preserve iden
     assert.equal(invalid.status,400); await invalid.text();
   }
 });
+test('copied image bytes remain readable after the note is cleared', async t => {
+  const base = await server(t);
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64');
+  const id = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  const upload = await request(base, '/attachments/' + id, { method: 'POST', headers: { 'Content-Type': 'image/png' }, body: bytes });
+  assert.equal(upload.status, 200);
+  const { path } = await upload.json();
+  const post = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const session = await (await request(base, '/sessions', post({ url: 'http://demo.localhost' }))).json();
+  const images = [{ id, name: 'example.png' }];
+  const note = await (await request(base, '/sessions/' + session.id + '/annotations', post({
+    x: 1, y: 1, timestamp: Date.now(), comment: '', element: 'p', elementPath: 'p', attachments: images,
+  }))).json();
+  const persisted = await (await request(base, '/annotations/' + note.id)).json();
+  assert.deepEqual(persisted.attachments, images);
+  assert.equal((await request(base, '/annotations/' + note.id, { method: 'DELETE' })).status, 200);
+  assert.deepEqual(readFileSync(path), bytes);
+  assert.deepEqual(Buffer.from(await (await request(base, '/attachments/' + id)).arrayBuffer()), bytes);
+});
+
 test('restricted CORS applies to normal, error, preflight and MCP responses', async t => {
   const base = await server(t);
   for (const [path, method] of [['/health','GET'],['/sessions','GET'],['/missing','GET'],['/mcp','GET'],['/mcp','OPTIONS']]) {

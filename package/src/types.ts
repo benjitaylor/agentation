@@ -2,11 +2,14 @@
 // Shared Types
 // =============================================================================
 
+export type ImageAttachment = { id: string; name: string };
+
 export type Annotation = {
   id: string;
   x: number; // % of viewport width
   y: number; // px from top of document (absolute) OR viewport (if isFixed)
   comment: string;
+  attachments?: ImageAttachment[];
   element: string;
   elementPath: string;
   timestamp: number;

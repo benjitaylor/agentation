@@ -145,6 +145,10 @@ npx agentation-mcp help      # Show help`}
                 <td><code>agentation_watch_annotations</code></td>
                 <td>Block until new annotations appear, then return batch</td>
               </tr>
+              <tr>
+                <td><code>agentation_read_image</code></td>
+                <td>View an image attached to a note</td>
+              </tr>
             </tbody>
           </ReferenceTable>
 
@@ -215,6 +219,10 @@ npx agentation-mcp help      # Show help`}
               Use in a loop for hands-free feedback processing.
               Input: optional <code>sessionId</code>, optional <code>batchWindowSeconds</code> (default: 10, max: 60),
               optional <code>timeoutSeconds</code> (default: 120, max: 300)
+            </ReferenceItem>
+            <ReferenceItem name="agentation_read_image">
+              View an image attached to a note. Notes list their images under <code>attachments</code>.
+              Local server only; images are kept for 7 days. Input: <code>id</code>
             </ReferenceItem>
           </ReferenceList>
         </section>

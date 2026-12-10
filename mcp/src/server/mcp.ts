@@ -130,6 +130,11 @@ const WatchAnnotationsSchema = z.object({
 
 export const TOOLS = [
   {
+    name: "agentation_read_image",
+    description: "View a screenshot attached to local feedback using its attachment ID.",
+    inputSchema: { type: "object" as const, properties: { id: { type: "string" } }, required: ["id"] },
+  },
+  {
     name: "agentation_list_sessions",
     description: "List all annotation sessions",
     inputSchema: {
@@ -296,6 +301,7 @@ type Annotation = {
   id: string;
   sessionId: string;
   comment: string;
+  attachments?: import("../types").ImageAttachment[];
   element: string;
   elementPath: string;
   url?: string;
@@ -340,6 +346,7 @@ function mapAnnotationForMcp(a: Annotation) {
     id: a.id,
     kind: a.kind || "feedback",
     comment: a.comment,
+    ...(a.attachments?.length ? { attachments: a.attachments } : {}),
     element: a.element,
     elementPath: a.elementPath,
     url: a.url,
@@ -361,7 +368,7 @@ function mapAnnotationForMcp(a: Annotation) {
 // -----------------------------------------------------------------------------
 
 type ToolResult = {
-  content: Array<{ type: "text"; text: string }>;
+  content: Array<{ type: "text"; text: string } | { type: "image"; mimeType: "image/png"; data: string }>;
   isError?: boolean;
 };
 
@@ -561,6 +568,12 @@ function watchForAnnotations(
 
 export async function handleTool(name: string, args: unknown, signal?: AbortSignal): Promise<ToolResult> {
   switch (name) {
+    case "agentation_read_image": {
+      const { id } = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }).parse(args);
+      const response = await fetch(`${httpBaseUrl}/attachments/${id}`, { signal, redirect: "error" });
+      if (!response.ok || response.headers.get("content-type") !== "image/png") return error("Image unavailable on this server");
+      return { content: [{ type: "image", mimeType: "image/png", data: Buffer.from(await response.arrayBuffer()).toString("base64") }] };
+    }
     case "agentation_list_sessions": {
       const sessions = await httpGet<Session[]>("/sessions");
       return success({

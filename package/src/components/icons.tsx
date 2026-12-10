@@ -1042,6 +1042,20 @@ export const AnimatedBunny = ({
   </svg>
 );
 
+// Image icon for attaching screenshots to a note
+export const IconImage = ({ size = 16 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    {/* One path, so translucent strokes don't stack where they cross. */}
+    <path
+      d="M7 4.75H17C18.243 4.75 19.25 5.757 19.25 7V17C19.25 18.243 18.243 19.25 17 19.25H7C5.757 19.25 4.75 18.243 4.75 17V7C4.75 5.757 5.757 4.75 7 4.75ZM15.625 19.25L9.657 13.282C8.949 12.574 7.801 12.574 7.093 13.282L4.75 15.625M16 9.75C16 10.716 15.216 11.5 14.25 11.5C13.284 11.5 12.5 10.716 12.5 9.75C12.5 8.784 13.284 8 14.25 8C15.216 8 16 8.784 16 9.75Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 // Layout / grid icon for layout mode
 export const IconLayout = ({ size = 24 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none">

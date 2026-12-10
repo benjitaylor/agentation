@@ -108,6 +108,7 @@ The MCP server exposes these tools to AI agents:
 | `agentation_dismiss` | Dismiss an annotation with a reason |
 | `agentation_reply` | Add a reply to an annotation thread |
 | `agentation_watch_annotations` | Block until new annotations appear, then return batch |
+| `agentation_read_image` | View an image attached to a note, by attachment ID (local server only) |
 
 ## HTTP API
 
@@ -176,6 +177,7 @@ export AGENTATION_WEBHOOKS=https://server1.com/hook,https://server2.com/hook
 | `AGENTATION_EVENT_RETENTION_DAYS` | Days to keep SQLite events | `7` |
 | `AGENTATION_CORS_ORIGINS` | Allowed browser origins; see below | dev-server origins |
 | `AGENTATION_HOST` | Interface to bind; a non-loopback address enables remote clients | loopback only |
+| `AGENTATION_ATTACHMENTS_DIR` | Where images attached to notes are kept for 7 days | `~/.agentation/attachments` |
 
 ## Programmatic Usage
 

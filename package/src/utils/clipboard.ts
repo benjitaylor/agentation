@@ -23,6 +23,19 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
   return copyTextViaExecCommand(text);
 }
 
+// Safari needs the clipboard write to begin in the original click, even when
+// the final text depends on a local file being written first.
+export async function copyPreparedText(text: Promise<string>): Promise<boolean> {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    try {
+      const blob = text.then(value => new Blob([value], { type: "text/plain" }));
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      return true;
+    } catch { /* Fall back to the ordinary text writer. */ }
+  }
+  return copyTextToClipboard(await text);
+}
+
 function copyTextViaExecCommand(text: string): boolean {
   const textarea = document.createElement("textarea");
   let activeElement = document.activeElement;

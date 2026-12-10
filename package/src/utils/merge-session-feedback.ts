@@ -19,8 +19,12 @@ export function mergeSessionFeedback(
     // Absence from current storage represents a local deletion, including an
     // exit still on screen. Terminal server statuses remain authoritative.
     if (original && !local) continue;
-    const edited = local && original && local.comment !== original.comment;
-    merged.push(edited ? { ...remote, comment: local.comment } : remote);
+    const edited = local && original && (local.comment !== original.comment || JSON.stringify(local.attachments) !== JSON.stringify(original.attachments));
+    if (edited) merged.push({ ...remote, comment: local.comment, attachments: local.attachments });
+    else if (local?.attachments?.length && remote.attachments === undefined) {
+      // Older servers omit attachment metadata when reading the note back.
+      merged.push({ ...remote, attachments: local.attachments });
+    } else merged.push(remote);
   }
 
   // Notes created after the request began are not part of its snapshot.

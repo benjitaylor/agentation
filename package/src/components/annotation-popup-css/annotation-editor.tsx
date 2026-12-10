@@ -1,12 +1,17 @@
 import {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import type { AnnotationPopupCSSProps } from "./index";
+import { attachImage } from "../../utils/image-attachments";
+import type { ImageAttachment } from "../../types";
+import { AttachmentThumb } from "./attachment-row";
+import { IconImage } from "../icons";
 import { originalSetTimeout } from "../../utils/freeze-animations";
 import styles from "./styles.module.scss";
 
@@ -31,6 +36,9 @@ export type AnnotationEditorProps = Pick<
   | "timestamp"
   | "selectedText"
   | "placeholder"
+  | "enableImageAttachments"
+  | "initialAttachments"
+  | "endpoint"
   | "initialValue"
   | "submitLabel"
   | "onSubmit"
@@ -60,6 +68,9 @@ export const AnnotationEditor = forwardRef<
     selectedText,
     placeholder = "What should change?",
     initialValue = "",
+    initialAttachments,
+    enableImageAttachments = false,
+    endpoint,
     submitLabel = "Add",
     onSubmit,
     onCancel,
@@ -77,6 +88,12 @@ export const AnnotationEditor = forwardRef<
 ) {
   const isCard = variant === "card";
   const [text, setText] = useState(initialValue);
+  const [images, setImages] = useState<ImageAttachment[]>(initialAttachments ?? []);
+  const [reading, setReading] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const imageGeneration = useRef(0);
+  const busy = useRef(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isStylesExpanded, setIsStylesExpanded] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -129,6 +146,11 @@ export const AnnotationEditor = forwardRef<
   }, [isCard, element, initialValue, previewExcerpt]);
   useLayoutEffect(() => {
     if (preview && resetOnPreview) {
+      imageGeneration.current++;
+      busy.current = false;
+      setReading(false);
+      setImageError("");
+      setImages(initialAttachments ?? []);
       setText(initialValue);
       setIsStylesExpanded(false);
       if (textareaRef.current) {
@@ -136,7 +158,7 @@ export const AnnotationEditor = forwardRef<
         textareaRef.current.scrollLeft = 0;
       }
     }
-  }, [preview, resetOnPreview, initialValue]);
+  }, [preview, resetOnPreview, initialValue, initialAttachments]);
   useImperativeHandle(
     ref,
     () => ({
@@ -153,10 +175,62 @@ export const AnnotationEditor = forwardRef<
     [isCard],
   );
 
+  async function addFiles(files: File[]) {
+    if (busy.current || disabled || preview) return;
+    if (images.length + files.length > 4) { setImageError("Attach up to four images per note."); return; }
+    const generation = imageGeneration.current;
+    busy.current = true;
+    setReading(true);
+    setImageError("");
+    try {
+      const added = await Promise.all(files.map(attachImage));
+      if (generation === imageGeneration.current) {
+        setImages(previous => Array.from(new Map([...previous, ...added].map(image => [image.id, image])).values()));
+      }
+    } catch (error) {
+      if (generation === imageGeneration.current) setImageError(error instanceof Error ? error.message : "Could not save the image.");
+    } finally {
+      if (generation === imageGeneration.current) { busy.current = false; setReading(false); }
+    }
+  }
+  // An image dropped anywhere on the note attaches. A near miss is swallowed,
+  // or the browser would open the file in place of the page.
+  const [dragging, setDragging] = useState(false);
+  const dropFiles = useRef(addFiles);
+  dropFiles.current = addFiles;
+  const canDrop = enableImageAttachments && !preview && !disabled;
+  useEffect(() => {
+    const surface = formRef.current?.closest("[data-annotation-popup], [data-annotation-card]");
+    if (!canDrop || !surface) return;
+    const onDrag = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes("Files")) return;
+      if (event.type === "dragleave") {
+        if (!event.relatedTarget) setDragging(false);
+        return;
+      }
+      const inside = event.composedPath().includes(surface);
+      if (!inside && event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = inside ? "copy" : "none";
+      setDragging(inside && event.type === "dragover");
+      if (inside && event.type === "drop") {
+        void dropFiles.current(Array.from(event.dataTransfer.files));
+        textareaRef.current?.focus();
+      }
+    };
+    const types = ["dragover", "dragleave", "drop"] as const;
+    types.forEach(type => window.addEventListener(type, onDrag));
+    return () => types.forEach(type => window.removeEventListener(type, onDrag));
+  }, [canDrop]);
+  // The popup draws its field on the wrapper so thumbnails sit inside it.
+  const inField = enableImageAttachments && !isCard;
+  const attachmentsHeight = !preview && (images.length > 0 || reading || dragging) ? "58px" : "0px";
+  const canSubmit = !disabled && !reading && (!!text.trim() || allowEmpty || images.length > 0);
   const handleSubmit = useCallback(() => {
-    if (disabled || (!text.trim() && !allowEmpty)) return;
-    onSubmit(text.trim());
-  }, [disabled, text, allowEmpty, onSubmit]);
+    if (!canSubmit || busy.current) return;
+    if (images.length || initialAttachments?.length) onSubmit(text.trim(), images);
+    else onSubmit(text.trim());
+  }, [canSubmit, text, images, initialAttachments, onSubmit]);
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     event.stopPropagation();
     if (event.nativeEvent.isComposing) return;
@@ -171,7 +245,12 @@ export const AnnotationEditor = forwardRef<
     <div
       ref={formRef}
       className={isCard ? styles.sharedForm : undefined}
-      style={isCard ? undefined : { display: "contents" }}
+      style={
+        {
+          display: isCard ? undefined : "contents",
+          "--attachments-height": attachmentsHeight,
+        } as React.CSSProperties
+      }
       data-annotation-editor
       data-preview={preview || undefined}
     >
@@ -285,11 +364,12 @@ export const AnnotationEditor = forwardRef<
 
       <div
         data-shared-note
-        className={isCard ? styles.sharedNote : undefined}
+        className={isCard ? styles.sharedNote : inField ? styles.field : undefined}
+        data-drop={dragging || undefined}
         style={
-          isCard
+          isCard || inField
             ? ({
-                "--field-border": isFocused ? accentColor : undefined,
+                "--field-border": isFocused || dragging ? accentColor : undefined,
               } as React.CSSProperties)
             : { display: "contents" }
         }
@@ -304,12 +384,22 @@ export const AnnotationEditor = forwardRef<
             readOnly={preview}
             aria-hidden={preview}
             style={
-              isCard
-                ? undefined
-                : { borderColor: isFocused ? accentColor : undefined }
+              enableImageAttachments
+                ? { paddingRight: preview ? undefined : 30 }
+                : isCard
+                  ? undefined
+                  : { borderColor: isFocused ? accentColor : undefined }
             }
             placeholder={placeholder}
             value={preview ? text.replace(/\s+/g, " ") : text}
+            aria-label="Annotation comment"
+            onPaste={event => {
+              const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
+              if (!enableImageAttachments || !files.length || preview || disabled) return;
+              // Mixed clipboards can contain both a picture and plain text.
+              if (!event.clipboardData.getData("text/plain")) event.preventDefault();
+              void addFiles(files);
+            }}
             onChange={(e) => setText(e.target.value)}
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
@@ -317,8 +407,52 @@ export const AnnotationEditor = forwardRef<
             onKeyDown={handleKeyDown}
           />
         </div>
+        {enableImageAttachments && !preview && (
+          <div className={styles.attachments}>
+            <input
+              type="file"
+              ref={picker}
+              hidden
+              multiple
+              accept="image/png,image/jpeg,image/webp"
+              onChange={event => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                if (files.length) void addFiles(files);
+                textareaRef.current?.focus();
+              }}
+            />
+            <button
+              type="button"
+              className={`${styles.iconButton} ${styles.attach}`}
+              aria-label="Attach image"
+              disabled={disabled || reading || images.length >= 4}
+              onClick={() => picker.current?.click()}
+            >
+              <IconImage size={18} />
+            </button>
+            {images.map(image => (
+              <AttachmentThumb
+                key={image.id}
+                image={image}
+                endpoint={endpoint}
+                onRemove={() => {
+                  setImages(previous => previous.filter(item => item.id !== image.id));
+                  textareaRef.current?.focus();
+                }}
+              />
+            ))}
+            {reading && <span className={styles.thumbPending} role="status" aria-label="Adding image" />}
+            {dragging && !reading && (
+              <span className={styles.dropHint}>Drop image</span>
+            )}
+          </div>
+        )}
       </div>
 
+      {enableImageAttachments && !preview && imageError && (
+        <p className={styles.imageError} role="alert">{imageError}</p>
+      )}
       <div
         data-editor-actions
         className={isCard ? styles.sharedActions : undefined}
@@ -344,10 +478,10 @@ export const AnnotationEditor = forwardRef<
             className={styles.submit}
             style={{
               backgroundColor: accentColor,
-              opacity: text.trim() || allowEmpty ? 1 : 0.4,
+              opacity: canSubmit ? 1 : 0.4,
             }}
             onClick={handleSubmit}
-            disabled={disabled || (!text.trim() && !allowEmpty)}
+            disabled={!canSubmit}
           >
             {submitLabel}
           </button>
