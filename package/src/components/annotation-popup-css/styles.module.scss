@@ -603,6 +603,10 @@
     linear-gradient(transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
   -webkit-mask: $fade;
   mask: $fade;
+  // The scrollbar stops above the attach button while the two share a corner.
+  &::-webkit-scrollbar-track {
+    margin-bottom: max(0px, 2rem - var(--attachments-height, 2rem));
+  }
 }
 // A dragged image: dashed, like the toolbar's selection outlines.
 .field[data-drop],
