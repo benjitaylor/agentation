@@ -35,7 +35,7 @@ export function generateOutput(
   annotations: Annotation[],
   pathname: string,
   detailLevel: OutputDetailLevel = "standard",
-  options: { appName?: string } = {},
+  options: { appName?: string; imagePaths?: ReadonlyMap<string, string> } = {},
 ): string {
   if (annotations.length === 0) return "";
 
@@ -130,6 +130,13 @@ export function generateOutput(
         output += `**Context:** ${a.nearbyText.slice(0, 100)}\n`;
       }
       output += `**Feedback:** ${a.comment}\n\n`;
+    }
+    if (a.attachments?.length) {
+      output = output.trimEnd() + "\n";
+      for (const image of a.attachments) {
+        output += `**Image:** ${options.imagePaths?.get(image.id) ?? image.name}\n`;
+      }
+      output += "\n";
     }
   });
 

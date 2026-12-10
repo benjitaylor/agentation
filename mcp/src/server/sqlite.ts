@@ -218,6 +218,7 @@ function rowToAnnotation(row: Record<string, unknown>): Annotation {
     isFixed: Boolean(row.is_fixed),
     reactComponents: row.react_components as string | undefined,
     sourceFile: row.source_file as string | undefined,
+    ...(extra?.attachments ? { attachments: extra.attachments } : {}),
     ...(extra?.attributes ? { attributes: extra.attributes } : {}),
     ...(extra?.frame ? { frame: extra.frame } : {}),
     kind,
@@ -461,6 +462,7 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
       };
 
       const extra = {
+        ...(annotation.attachments?.length ? { attachments: annotation.attachments } : {}),
         ...(annotation.placement ? { placement: annotation.placement } : {}),
         ...(annotation.rearrange ? { rearrange: annotation.rearrange } : {}),
         ...(annotation.attributes ? { attributes: annotation.attributes } : {}),
@@ -533,7 +535,8 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
         sourceFile: data.sourceFile ?? null,
         x: data.x ?? null,
         y: data.y ?? null,
-        extra: data.placement || data.rearrange || data.attributes || data.frame ? JSON.stringify({
+        extra: data.attachments || data.placement || data.rearrange || data.attributes || data.frame ? JSON.stringify({
+          attachments: data.attachments ?? existing.attachments,
           placement: data.placement ?? existing.placement,
           rearrange: data.rearrange ?? existing.rearrange,
           attributes: data.attributes ?? existing.attributes,

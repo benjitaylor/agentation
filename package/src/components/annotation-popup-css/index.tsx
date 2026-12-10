@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback, forwardRef, useImperativeHandle } from "react";
+import type { ImageAttachment } from "../../types";
 import { useExitCompletion } from "../../hooks/use-exit-completion";
 import styles, { css as popupCss } from "./styles.module.scss";
 import { ensureStyles } from "../../utils/ensure-styles";
@@ -29,7 +30,11 @@ export interface AnnotationPopupCSSProps {
   /** Label for submit button (default: "Add") */
   submitLabel?: string;
   /** Called when annotation is submitted with text */
-  onSubmit: (text: string) => void;
+  onSubmit: (text: string, attachments?: ImageAttachment[]) => void;
+  /** Enable image input when the host saves the second onSubmit argument. */
+  enableImageAttachments?: boolean;
+  initialAttachments?: ImageAttachment[];
+  endpoint?: string;
   /** Called when popup is cancelled/dismissed */
   onCancel: () => void;
   /** Called when delete button is clicked (only shown if provided) */
@@ -69,6 +74,9 @@ export const AnnotationPopupCSS = forwardRef<AnnotationPopupCSSHandle, Annotatio
       selectedText,
       placeholder = "What should change?",
       initialValue = "",
+      initialAttachments,
+      enableImageAttachments,
+      endpoint,
       submitLabel = "Add",
       onSubmit,
       onCancel,
@@ -176,6 +184,9 @@ export const AnnotationPopupCSS = forwardRef<AnnotationPopupCSSHandle, Annotatio
           selectedText={selectedText}
           placeholder={placeholder}
           initialValue={initialValue}
+          initialAttachments={initialAttachments}
+          enableImageAttachments={enableImageAttachments}
+          endpoint={endpoint}
           submitLabel={submitLabel}
           onSubmit={onSubmit}
           onCancel={handleCancel}

@@ -45,6 +45,27 @@ function holdExit(element: Element) {
 }
 
 describe("clear batches", () => {
+  it("keeps browser images available after Copy auto-clears and the toolbar remounts", async () => {
+    const image = { id: "a".repeat(64), name: "example.png" };
+    const blobs = await import("../../utils/image-attachments");
+    vi.spyOn(blobs, "imageBlob").mockResolvedValue(new Blob(["pixels"], { type: "image/png" }));
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL() { return "blob:test-image"; }
+      static revokeObjectURL() {}
+    });
+    localStorage.setItem(getStorageKey(window.location.pathname), JSON.stringify([{ ...note, attachments: [image] }]));
+    localStorage.setItem("feedback-toolbar-settings", JSON.stringify({ autoClearAfterCopy: true }));
+    const view = open();
+    fireEvent.click(root().getByRole("button", { name: "Copy feedback" }));
+    await waitFor(() => expect(clipboard).toHaveBeenCalledWith(expect.stringContaining("**Image:** example.png")));
+    await waitFor(() => expect(root().queryByRole("button", { name: /^Edit annotation/ })).toBeNull(), { timeout: 2000 });
+    view.unmount();
+    open();
+    expect(root().getByRole("button", { name: "Copy image" })).toBeTruthy();
+    fireEvent.click(root().getByRole("button", { name: "Done" }));
+    expect(root().queryByRole("button", { name: "Copy image" })).toBeNull();
+  });
+
   it("bounds a large batch, follows its exits, and preserves a new note", async () => {
     const notes = Array.from({ length: 100 }, (_, i) => ({ ...note, id: `batch-${i}` }));
     localStorage.setItem(getStorageKey(window.location.pathname), JSON.stringify(notes));

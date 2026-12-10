@@ -26,6 +26,7 @@ import {
 } from "./store.js";
 import { eventBus } from "./events.js";
 import { isLoopbackAddress, isLoopbackHost, isLocalHostHeader } from "./network.js";
+import { handleAttachment, validImages } from "./attachments.js";
 import { createCorsPolicy } from "./cors.js";
 import { createWebhookDispatcher, type WebhookDispatcher } from "./webhooks.js";
 import type { Annotation, AFSEvent, ActionRequest } from "../types.js";
@@ -351,6 +352,7 @@ const addAnnotationHandler: RouteHandler = async (req, res, params) => {
   try {
     const body = await parseBody<Omit<Annotation, "id" | "sessionId" | "status" | "createdAt">>(req);
 
+    if (!validImages(body.attachments)) return sendError(res, 400, "Invalid image attachments");
     if (typeof body.comment !== "string" || !body.element || !body.elementPath) {
       return sendError(res, 400, "comment, element, and elementPath are required");
     }
@@ -374,6 +376,7 @@ const updateAnnotationHandler: RouteHandler = async (req, res, params) => {
   try {
     const body = await parseBody<Partial<Annotation>>(req);
 
+    if (!validImages(body.attachments)) return sendError(res, 400, "Invalid image attachments");
     // Check if annotation exists
     const existing = getAnnotation(params.id);
     if (!existing) {
@@ -951,7 +954,7 @@ export function startHttpServer(
 
     // Health check (always local)
     if (pathname === "/health" && method === "GET") {
-      return sendJson(res, 200, { status: "ok", mode: isCloudMode() ? "cloud" : "local" });
+      return sendJson(res, 200, { status: "ok", mode: isCloudMode() ? "cloud" : "local", localImages: !allowRemote && !isCloudMode() });
     }
 
     // Status endpoint (always local)
@@ -969,6 +972,12 @@ export function startHttpServer(
     // MCP protocol endpoint (always local - allows Claude Code to connect)
     if (pathname === "/mcp") {
       return handleMcp(req, res);
+    }
+
+    if (pathname.startsWith("/attachments/")) {
+      if (allowRemote || isCloudMode() || !isLoopbackAddress(req.socket.remoteAddress) || !isLocalHostHeader(req.headers.host)) return sendError(res, 403, "Local attachments only");
+      try { return await handleAttachment(req, res, pathname); }
+      catch { return sendError(res, 500, "Could not store or read image"); }
     }
 
     // Cloud mode: proxy all other requests to cloud API

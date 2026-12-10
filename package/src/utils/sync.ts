@@ -7,7 +7,18 @@
 // Falls back gracefully to local-only mode on network errors.
 //
 
+import { storeServerImage } from "./image-attachments";
 import type { Annotation, Session, SessionWithAnnotations } from "../types";
+
+// A browser-only or older endpoint can still receive the text. Only advertise
+// an image to the agent once that endpoint actually has its bytes.
+async function withUploadedImages<T extends Partial<Annotation>>(endpoint: string, note: T): Promise<T> {
+  if (!note.attachments?.length) return note;
+  const uploaded = await Promise.all(note.attachments.map(async image =>
+    await storeServerImage(endpoint, image) ? image : undefined));
+  const attachments = uploaded.filter((image): image is NonNullable<typeof image> => !!image);
+  return { ...note, attachments: attachments.length ? attachments : undefined };
+}
 
 /**
  * List all sessions from the server.
@@ -70,10 +81,11 @@ export async function syncAnnotation(
   if (!annotation.elementPath && (annotation.element === "body" || annotation.element === "html")) {
     annotation = { ...annotation, elementPath: annotation.element };
   }
+  const payload = await withUploadedImages(endpoint, annotation);
   const response = await fetch(`${endpoint}/sessions/${sessionId}/annotations`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(annotation),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
@@ -91,10 +103,11 @@ export async function updateAnnotation(
   annotationId: string,
   data: Partial<Annotation>
 ): Promise<Annotation> {
+  const payload = await withUploadedImages(endpoint, data);
   const response = await fetch(`${endpoint}/annotations/${annotationId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {

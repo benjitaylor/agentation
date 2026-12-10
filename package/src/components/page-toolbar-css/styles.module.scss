@@ -2251,3 +2251,30 @@
     background: rgba(0, 0, 0, 0.1);
   }
 }
+
+.copiedImages {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(286px, calc(100vw - 32px));
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  padding: 12px 14px;
+  background: #1c1c1c;
+  color: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font: 13px/1.4 system-ui, sans-serif;
+  pointer-events: auto;
+  &[data-below] { bottom: auto; top: calc(100% + 8px); }
+  &[data-align-left] { right: auto; left: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; font-weight: 500; }
+  header button { color: inherit; background: none; border: 0; padding: 4px; font: inherit; font-size: 12px; opacity: 0.5; cursor: pointer; }
+  p { margin: 2px 0 10px; font-size: 12px; opacity: 0.5; }
+  > div + div { margin-top: 8px; }
+  [data-agentation-theme="light"] & {
+    background: #fff;
+    color: #1a1a1a;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  }
+}

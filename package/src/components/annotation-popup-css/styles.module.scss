@@ -245,6 +245,7 @@
   border-radius: 8px;
   resize: none;
   outline: none;
+  scroll-padding-block: 0.5rem;
   transition: border-color 0.15s ease;
 
   &:focus {
@@ -480,7 +481,7 @@
   }
   .sharedNote {
     position: relative;
-    height: var(--editor-field-height, 57px);
+    height: calc(var(--editor-field-height, 57px) + var(--attachments-height, 0px));
     border-radius: 8px;
     // A clipping viewport must not become a scroll container when the field
     // receives focus while its parent is still expanding.
@@ -500,7 +501,7 @@
   .sharedNoteContent {
     position: relative;
     width: 100%;
-    height: 100%;
+    height: var(--editor-field-height, 57px);
     overflow: clip;
     transition: width var(--card-motion);
   }
@@ -543,6 +544,7 @@
     .element { line-height: 1.4; }
     .chevron { opacity: 0; margin-left: -18px; }
     .sharedNote { height: 20.2px; border-radius: 0; }
+    .sharedNoteContent { height: 100%; }
     .sharedNote::before { opacity: 0; }
     .textarea {
       // Match the preview's 1.4 line box without remeasuring the edit field.
@@ -573,4 +575,193 @@
     --card-motion: 1ms linear;
     .sharedActions, .headerToggle .chevron { transition: opacity 100ms ease-out; transition-delay: 0ms; }
   }
+}
+
+// =============================================================================
+// Image attachments
+// =============================================================================
+
+// The popup's field: one border around the text and its thumbnails.
+.field {
+  position: relative;
+  border: 1px solid var(--field-border, rgba(255, 255, 255, 0.15));
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  transition: border-color 0.15s ease;
+
+  .textarea { display: block; background: none; border: 0; }
+}
+.light .field {
+  border-color: var(--field-border, rgba(0, 0, 0, 0.12));
+  background: rgba(0, 0, 0, 0.03);
+}
+// Scrolled text fades out through the padding instead of ending in a cut line.
+.field .textarea,
+.sharedForm:not([data-preview]) .textarea {
+  // The solid strip on the right keeps the scrollbar whole.
+  $fade: linear-gradient(#000 0 0) right / 14px 100% no-repeat,
+    linear-gradient(transparent, #000 0.5rem, #000 calc(100% - 0.5rem), transparent);
+  -webkit-mask: $fade;
+  mask: $fade;
+}
+// A dragged image: dashed, like the toolbar's selection outlines.
+.field[data-drop],
+.sharedForm .sharedNote[data-drop] {
+  outline: 1.5px dashed color-mix(in srgb, var(--field-border) 70%, transparent);
+  outline-offset: -1.5px;
+}
+.field[data-drop],
+.sharedForm .sharedNote[data-drop]::before {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--field-border) 8%, transparent);
+}
+
+.attachments {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  // Thumbnails sit the same distance from the left and bottom edges, in line
+  // with the text. The card draws its border inside the box, hence 1px more.
+  --inset: 10px;
+  height: var(--attachments-height, 0px);
+  padding: 0 var(--inset);
+  overflow: clip;
+  transition: height 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  .sharedForm & { --inset: 11px; }
+}
+// Level with the attach icon in the opposite corner.
+.dropHint {
+  margin-bottom: 5px;
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  color: var(--field-border);
+  animation: thumbIn 120ms ease both;
+}
+
+.thumb,
+.thumbPending {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--inset);
+}
+.thumb { animation: thumbSlide 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.thumbPending {
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.2);
+  animation: thumbIn 0.6s ease infinite alternate;
+}
+@keyframes thumbIn {
+  from { opacity: 0; }
+}
+@keyframes thumbSlide {
+  from { opacity: 0; transform: translateY(8px) scale(0.92); }
+}
+.thumbImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(128, 128, 128, 0.2);
+  box-shadow: 0 0 0 1px rgba(128, 128, 128, 0.3);
+  overflow: hidden;
+  cursor: zoom-in;
+
+  img { display: block; width: 100%; height: 100%; object-fit: cover; }
+}
+.thumbRemove {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1a1a1a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+
+  .thumb:hover &, &:focus-visible { opacity: 1; }
+  @media (hover: none) { opacity: 1; }
+}
+.light .thumbRemove { background: #1a1a1a; color: #fff; }
+
+.imageError {
+  margin: 6px 0 0;
+  font-size: 0.6875rem;
+  color: var(--agentation-color-red);
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.8); }
+  &:disabled { opacity: 0.35; cursor: not-allowed; }
+}
+// Pinned to the field's corner, not to the strip it sits in; the textarea
+// keeps that corner clear.
+.attach {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+// The handoff panel lives in the toolbar, which themes by attribute.
+.light .iconButton,
+[data-agentation-theme="light"] .attachmentRow .iconButton {
+  color: rgba(0, 0, 0, 0.5);
+  &:hover:not(:disabled) { background: rgba(0, 0, 0, 0.06); color: rgba(0, 0, 0, 0.75); }
+}
+
+.attachmentRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.75rem;
+
+  .thumb { margin: 0; }
+  span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+// Full-size preview. The top layer escapes the popup's transform.
+.imagePreview {
+  max-width: 90vw;
+  max-height: 90vh;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  cursor: zoom-out;
+
+  &::backdrop { background: rgba(0, 0, 0, 0.6); }
+  img { display: block; max-width: 90vw; max-height: 90vh; border-radius: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attachments { transition: none; }
+  .thumb, .thumbPending, .dropHint { animation: none; }
 }

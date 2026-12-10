@@ -88,11 +88,13 @@ import {
   originalRequestAnimationFrame,
 } from "../../utils/freeze-animations";
 
-import type { Annotation } from "../../types";
+import { AttachmentRow } from "../annotation-popup-css/attachment-row";
+import { imageBlob, storeServerImage } from "../../utils/image-attachments";
+import type { Annotation, ImageAttachment } from "../../types";
 import { generateOutput, generateOutputHeader } from "../../utils/generate-output";
 import { captureElementAttributes, DEFAULT_IDENTIFYING_ATTRIBUTES } from "../../utils/element-attributes";
 import { formatCopyOutput, type CopyFormat } from "../../utils/copy-format";
-import { copyTextToClipboard } from "../../utils/clipboard";
+import { copyPreparedText, copyTextToClipboard } from "../../utils/clipboard";
 import { createShadowSync } from "../../utils/shadow-sync";
 import { subscribeSessionResolutions } from "../../utils/session-resolutions";
 import { AnnotationCard } from "./annotation-card";
@@ -454,9 +456,9 @@ function PageFeedbackToolbarForRoute({
       try {
         if (deletedIds.current.has(localId)) {
           await deleteAnnotationFromServer(args[0], saved.id);
-        } else if (latest && latest.comment !== sent.comment) {
-          await updateAnnotationOnServer(args[0], saved.id, { comment: latest.comment });
-          return { ...saved, comment: latest.comment };
+        } else if (latest && (latest.comment !== sent.comment || JSON.stringify(latest.attachments) !== JSON.stringify(sent.attachments))) {
+          await updateAnnotationOnServer(args[0], saved.id, { comment: latest.comment, attachments: latest.attachments });
+          return { ...saved, comment: latest.comment, attachments: latest.attachments };
         }
       } catch (error) {
         console.warn("[Agentation] Failed to apply changes made during sync:", error);
@@ -560,6 +562,20 @@ function PageFeedbackToolbarForRoute({
     // Element reference for single-select (for live position queries)
     targetElement?: HTMLElement;
   } | null>(null);
+  type CopiedImage = { image: ImageAttachment; label: string };
+  const handoffKey = "agentation-copied-images";
+  const [copiedImages, setCopiedImages] = useState<CopiedImage[]>(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(handoffKey) || "[]");
+      return Array.isArray(saved) ? saved.filter(item => typeof item?.image?.id === "string" && typeof item.image.name === "string" && typeof item.label === "string") : [];
+    } catch { return []; }
+  });
+  useEffect(() => {
+    try {
+      if (copiedImages.length) sessionStorage.setItem(handoffKey, JSON.stringify(copiedImages));
+      else sessionStorage.removeItem(handoffKey);
+    } catch { /* The in-memory handoff remains usable. */ }
+  }, [handoffKey, copiedImages]);
   const [copied, setCopied] = useState(false);
   const copyAction = useLatestAction();
   const sendAction = useLatestAction();
@@ -2639,7 +2655,7 @@ function PageFeedbackToolbarForRoute({
 
   // Add annotation
   const addAnnotation = useCallback(
-    (comment: string) => {
+    (comment: string, attachments?: ImageAttachment[]) => {
       if (!pendingAnnotation || pendingAnnotation.isSubmitted) return;
 
       const newAnnotation: Annotation = {
@@ -2647,6 +2663,7 @@ function PageFeedbackToolbarForRoute({
         x: pendingAnnotation.x,
         y: pendingAnnotation.y,
         comment,
+        ...(attachments?.length ? { attachments } : {}),
         element: pendingAnnotation.element,
         elementPath: pendingAnnotation.elementPath,
         timestamp: Date.now(),
@@ -2841,10 +2858,10 @@ function PageFeedbackToolbarForRoute({
 
   // Update annotation (edit mode submit)
   const updateAnnotation = useCallback(
-    (newComment: string) => {
+    (newComment: string, attachments?: ImageAttachment[]) => {
       if (!editingAnnotation) return;
 
-      const updatedAnnotation = { ...editingAnnotation, comment: newComment };
+      const updatedAnnotation = { ...editingAnnotation, comment: newComment, attachments };
       setEditingAnnotation(updatedAnnotation);
 
       setAnnotations((prev) =>
@@ -2860,7 +2877,7 @@ function PageFeedbackToolbarForRoute({
       // Sync update to server (non-blocking)
       if (endpoint) {
         routeTask(() => updateAnnotationOnServer(endpoint, serverIds.current.get(editingAnnotation.id) ?? editingAnnotation.id, {
-          comment: newComment,
+          comment: newComment, attachments,
         })).catch((error) => {
           console.warn(
             "[Agentation] Failed to update annotation on server:",
@@ -2924,7 +2941,7 @@ function PageFeedbackToolbarForRoute({
     const batch: Annotation[] = [];
     for (const note of annotations) {
       const now = live.get(serverIds.current.get(note.id) ?? note.id) ?? live.get(note.id);
-      if (now && now.comment === note.comment && !deletedIds.current.has(now.id) && !batch.includes(now)) batch.push(now);
+      if (now && now.comment === note.comment && JSON.stringify(now.attachments) === JSON.stringify(note.attachments) && !deletedIds.current.has(now.id) && !batch.includes(now)) batch.push(now);
     }
     const count = batch.length;
     const currentLayout = layoutSnapshot.current;
@@ -3004,6 +3021,8 @@ function PageFeedbackToolbarForRoute({
       if (!output && drawStrokes.length === 0 && designPlacements.length === 0 && !rearrangeState) return;
       if (!output) output = generateOutputHeader(displayUrl, appName);
     }
+
+    const feedbackText = output;
 
     // Describe draw strokes as text by detecting elements underneath
     if (!wireframeOnly && drawStrokes.length > 0) {
@@ -3149,7 +3168,30 @@ function PageFeedbackToolbarForRoute({
     output = formatCopyOutput(annotations, output, copyFormat);
     // Missing metadata must not clear notes or replace the user's clipboard.
     if (!output) { setCopied(false); return; }
-    const copiedOk = !copyToClipboard || await copyTextToClipboard(output);
+    const images = wireframeOnly ? [] : annotations.flatMap((note, index) =>
+      (note.attachments ?? []).map(image => ({ image, label: `Note ${index + 1}: ${image.name}` })));
+    let imagesAvailable = true;
+    let copiedOk: boolean;
+    if (images.length) {
+      const paths = new Map<string, string>();
+      const prepared = Promise.all(images.map(async ({ image }) => {
+        try {
+          await imageBlob(image, endpoint); // Refresh browser retention before auto-clear.
+          const path = await storeServerImage(endpoint, image).catch(() => undefined);
+          if (path) paths.set(image.id, path);
+        } catch { imagesAvailable = false; }
+      })).then(() => {
+        if (paths.size && copyFormat === "markdown") {
+          const feedback = generateOutput(annotations, displayUrl, settings.outputDetail, { appName, imagePaths: paths });
+          return feedback + output.slice(feedbackText.length);
+        }
+        return output;
+      });
+      copiedOk = !copyToClipboard || await copyPreparedText(prepared);
+      output = await prepared;
+    } else {
+      copiedOk = !copyToClipboard || await copyTextToClipboard(output);
+    }
 
     // Preserve callback delivery even when the system clipboard is unavailable.
     onCopy?.(output);
@@ -3159,7 +3201,8 @@ function PageFeedbackToolbarForRoute({
     if (!copiedOk) return;
     copyAction.schedule(action, () => setCopied(false), 2000);
 
-    if (settings.autoClearAfterCopy) {
+    if (images.length) setCopiedImages(previous => Array.from(new Map([...previous, ...images].map(item => [item.image.id, item])).values()));
+    if (settings.autoClearAfterCopy && imagesAvailable) {
       copyAction.schedule(action, clearAll, 500);
     }
   }, [
@@ -3179,6 +3222,7 @@ function PageFeedbackToolbarForRoute({
     clearAll,
     copyAction,
     copyToClipboard,
+    endpoint,
     copyFormat,
     appName,
     onCopy,
@@ -3706,6 +3750,15 @@ function PageFeedbackToolbarForRoute({
                 : undefined
             }
           >
+            {isActive && copiedImages.length > 0 && (
+              <section className={styles.copiedImages} aria-label="Images from copied feedback"
+                data-below={toolbarPosition && toolbarPosition.y < 220 || undefined}
+                data-align-left={toolbarPosition && toolbarPosition.x < 220 || undefined}>
+                <header>Images from copied feedback<button type="button" onClick={() => setCopiedImages([])}>Done</button></header>
+                <p>Paste the feedback first, then copy an image.</p>
+                {copiedImages.map(({ image, label }) => <AttachmentRow key={image.id} image={image} label={label} endpoint={endpoint} />)}
+              </section>
+            )}
             {/* Morphing container */}
             <div
               className={`${styles.toolbarContainer} ${isActive ? styles.expanded : styles.collapsed} ${showEntranceAnimation ? styles.entrance : ""} ${isToolbarHiding ? styles.hiding : ""} ${canSend ? styles.serverConnected : ""}`}
@@ -4631,6 +4684,8 @@ function PageFeedbackToolbarForRoute({
                                 : "What should change?"
                           }
                           onSubmit={addAnnotation}
+                          endpoint={endpoint}
+                          enableImageAttachments
                           onExitComplete={finishPendingExit}
                           onCancel={cancelAnnotation}
                           isExiting={pendingExiting}
@@ -4782,6 +4837,9 @@ function PageFeedbackToolbarForRoute({
               computedStyles: parseComputedStylesString(cardAnnotation.computedStyles),
               placeholder: "Edit your feedback...",
               initialValue: cardAnnotation.comment,
+              enableImageAttachments: true,
+              initialAttachments: cardAnnotation.attachments,
+              endpoint,
               submitLabel: "Save",
               onSubmit: updateAnnotation,
               onCancel: cancelEditAnnotation,
