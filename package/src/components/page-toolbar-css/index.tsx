@@ -3172,8 +3172,8 @@ function PageFeedbackToolbarForRoute({
       (note.attachments ?? []).map(image => ({ image, label: `Note ${index + 1}: ${image.name}` })));
     let imagesAvailable = true;
     let copiedOk: boolean;
+    const paths = new Map<string, string>();
     if (images.length) {
-      const paths = new Map<string, string>();
       const prepared = Promise.all(images.map(async ({ image }) => {
         try {
           await imageBlob(image, endpoint); // Refresh browser retention before auto-clear.
@@ -3201,7 +3201,9 @@ function PageFeedbackToolbarForRoute({
     if (!copiedOk) return;
     copyAction.schedule(action, () => setCopied(false), 2000);
 
-    if (images.length) setCopiedImages(previous => Array.from(new Map([...previous, ...images].map(item => [item.image.id, item])).values()));
+    // Images whose saved path went out with the feedback need no handoff.
+    const handoff = copyFormat === "markdown" ? images.filter(({ image }) => !paths.has(image.id)) : images;
+    if (handoff.length) setCopiedImages(previous => Array.from(new Map([...previous, ...handoff].map(item => [item.image.id, item])).values()));
     if (settings.autoClearAfterCopy && imagesAvailable) {
       copyAction.schedule(action, clearAll, 500);
     }
