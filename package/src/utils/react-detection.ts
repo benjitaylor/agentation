@@ -629,7 +629,9 @@ export function getReactComponentName(
 ): ReactComponentInfo {
   const resolved = resolveConfig(config);
 
-  // Only use cache for 'all' mode - filtered modes must NOT cache because:
+  // Only cache successful detections in 'all' mode. An element may gain a
+  // React fiber after hydration, so empty results must be retried.
+  // Filtered modes must NOT cache because:
   // - Cache lookup happens BEFORE filtering logic runs
   // - Cached results from before filter updates would bypass new filters
   // - This was causing "Root", "ErrorBoundaryHandler" to leak through
@@ -647,11 +649,7 @@ export function getReactComponentName(
     if (getFiberFromElement(element)) {
       reactDetectionCache = true;
     } else {
-      const result: ReactComponentInfo = { path: null, components: [] };
-      if (useCache) {
-        componentCacheAllRef.map.set(element, result);
-      }
-      return result;
+      return { path: null, components: [] };
     }
   }
 
@@ -686,19 +684,11 @@ export function getReactComponentName(
     }
   } catch {
     // Fiber structure may be corrupted or inaccessible - return empty result
-    const result: ReactComponentInfo = { path: null, components: [] };
-    if (useCache) {
-      componentCacheAllRef.map.set(element, result);
-    }
-    return result;
+    return { path: null, components: [] };
   }
 
   if (components.length === 0) {
-    const result: ReactComponentInfo = { path: null, components: [] };
-    if (useCache) {
-      componentCacheAllRef.map.set(element, result);
-    }
-    return result;
+    return { path: null, components: [] };
   }
 
   // Build path from outermost to innermost: <App> <Layout> <Button>

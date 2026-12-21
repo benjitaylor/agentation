@@ -350,6 +350,22 @@ describe("react-detection", () => {
       expect(postResult.path).toBe("<App> <SubmitButton>");
     });
 
+    it.each([false, true])("retries uncached elements in all mode (React already detected: %s)", (mounted) => {
+      const root = document.createElement("div");
+      root.id = "root";
+      document.body.appendChild(root);
+      const element = document.createElement("button");
+      root.appendChild(element);
+      if (mounted) attachContainer(root);
+
+      expect(getReactComponentName(element, { mode: "all" }).path).toBeNull();
+
+      attachContainer(root);
+      attachFiber(element, createMockFiber("SubmitButton", createMockFiber("App")));
+
+      expect(getReactComponentName(element, { mode: "all" }).path).toBe("<App> <SubmitButton>");
+    });
+
     it("detects React and extracts components when element has fiber even with non-standard root", () => {
       // Non-standard root container not in commonRoots and deeply nested
       const wrapper = document.createElement("div");
