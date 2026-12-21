@@ -20,17 +20,6 @@
   }
 }
 
-@keyframes renumberRoll {
-  0% {
-    transform: translateX(-40%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
 .marker {
   padding: 0;
   border: 0;
@@ -148,11 +137,6 @@
   &[data-pinned="left"] .actionGlyph svg { transform: rotate(180deg); }
 }
 
-.renumber {
-  display: block;
-  animation: renumberRoll 0.2s ease-out;
-}
-
 @keyframes markerConfirm {
   0% { transform: translate(-50%, -50%) scale(1); }
   25% { transform: translate(-50%, -50%) scale(0.94); }
@@ -162,7 +146,6 @@
 .number {
   display: block;
 }
-// Keep the renumber roll on the outer span, independent of hover motion.
 .numberGlyph {
   display: block;
   opacity: 1;

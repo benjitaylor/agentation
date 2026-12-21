@@ -28,7 +28,6 @@ type AnnotationMarkerProps = {
   isRemoving: boolean;
   onRemoveComplete: (id: string) => void;
   isEditingAny: boolean;
-  renumberFrom: number | null;
   markerClickBehavior: MarkerClickBehavior;
   onHoverEnter: (annotation: Annotation) => void;
   onEnterComplete: (id: string) => void;
@@ -52,7 +51,6 @@ export const AnnotationMarker = memo(function AnnotationMarker({
   isRemoving,
   onRemoveComplete,
   isEditingAny,
-  renumberFrom,
   markerClickBehavior,
   onHoverEnter,
   onEnterComplete,
@@ -112,6 +110,7 @@ export const AnnotationMarker = memo(function AnnotationMarker({
       tabIndex={pending || isEditingAny ? -1 : 0}
       className={`${styles.marker} ${pending ? styles.pending : ""} ${isMulti ? styles.multiSelect : ""} ${animClass} ${!pending && showAction ? styles.actionVisible : ""} ${showDeleteHover ? styles.hovered : ""} ${isHovered && !isEditingAny && !isRemoving ? styles.previewVisible : ""} ${pinned ? styles.pinned : ""}`}
       data-annotation-marker={pending ? undefined : ""}
+      data-annotation-id={pending ? undefined : annotation.id}
       data-pinned={pinned}
       data-annotation-pending={pending ? "" : undefined}
       style={{
@@ -159,7 +158,7 @@ export const AnnotationMarker = memo(function AnnotationMarker({
     >
       <span
         key={globalIndex}
-        className={`${styles.number} ${renumberFrom !== null && globalIndex >= renumberFrom ? styles.renumber : ""}`}
+        className={styles.number}
         aria-hidden="true"
       >
         <span className={styles.numberGlyph}>{globalIndex + 1}</span>

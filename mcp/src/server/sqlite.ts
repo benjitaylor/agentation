@@ -221,6 +221,7 @@ function rowToAnnotation(row: Record<string, unknown>): Annotation {
     ...(extra?.attributes ? { attributes: extra.attributes } : {}),
     ...(extra?.frame ? { frame: extra.frame } : {}),
     ...(extra?.scrollContainer ? { scrollContainer: extra.scrollContainer } : {}),
+    ...(extra?.feedbackNumber !== undefined ? { feedbackNumber: extra.feedbackNumber } : {}),
     kind,
     ...(kind === "placement" && extra?.placement ? { placement: extra.placement } : {}),
     ...(kind === "rearrange" && extra?.rearrange ? { rearrange: extra.rearrange } : {}),
@@ -467,6 +468,7 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
         ...(annotation.attributes ? { attributes: annotation.attributes } : {}),
         ...(annotation.frame ? { frame: annotation.frame } : {}),
         ...(annotation.scrollContainer ? { scrollContainer: annotation.scrollContainer } : {}),
+        ...(annotation.feedbackNumber !== undefined ? { feedbackNumber: annotation.feedbackNumber } : {}),
       };
       const extraJson = Object.keys(extra).length ? JSON.stringify(extra) : null;
 
@@ -535,12 +537,13 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
         sourceFile: data.sourceFile ?? null,
         x: data.x ?? null,
         y: data.y ?? null,
-        extra: data.placement || data.rearrange || data.attributes || data.frame || data.scrollContainer ? JSON.stringify({
+        extra: data.placement || data.rearrange || data.attributes || data.frame || data.scrollContainer || data.feedbackNumber !== undefined ? JSON.stringify({
           placement: data.placement ?? existing.placement,
           rearrange: data.rearrange ?? existing.rearrange,
           attributes: data.attributes ?? existing.attributes,
           frame: data.frame ?? existing.frame,
           scrollContainer: data.scrollContainer ?? existing.scrollContainer,
+          feedbackNumber: data.feedbackNumber ?? existing.feedbackNumber,
         }) : null,
       });
 

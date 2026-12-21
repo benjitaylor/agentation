@@ -309,7 +309,7 @@ describe("clipboard delivery", () => {
     const copy = setup({ onAnnotationsClear });
     fireEvent.click(copy);
     await waitFor(() => expect(copy.getAttribute("data-active")).toBe("true"));
-    await waitFor(() => expect(onAnnotationsClear).toHaveBeenCalledWith([annotation]));
+    await waitFor(() => expect(onAnnotationsClear).toHaveBeenCalledWith([{ ...annotation, feedbackNumber: 1 }]));
   });
 
   it("preserves callback-only copying when clipboard access is disabled by the consumer", async () => {
@@ -352,7 +352,7 @@ describe("manual submission", () => {
     fireEvent.click(send);
     await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
     expect(onSubmit.mock.calls[0][0]).toContain(annotation.comment);
-    expect(onSubmit.mock.calls[0][1]).toEqual([annotation]);
+    expect(onSubmit.mock.calls[0][1]).toEqual([{ ...annotation, feedbackNumber: 1 }]);
     await waitFor(() => expect(send.getAttribute("data-no-hover")).toBe("true"));
     expect(request).not.toHaveBeenCalled();
   });
@@ -402,7 +402,7 @@ describe("manual submission", () => {
     const onAnnotationsClear = vi.fn();
     const send = setup({ onSubmit: vi.fn(), onAnnotationsClear }, { autoClearAfterCopy: true });
     fireEvent.click(send);
-    await waitFor(() => expect(onAnnotationsClear).toHaveBeenCalledWith([annotation]), { timeout: 2000 });
+    await waitFor(() => expect(onAnnotationsClear).toHaveBeenCalledWith([{ ...annotation, feedbackNumber: 1 }]), { timeout: 2000 });
   });
 
   it("sends to both configured delivery mechanisms", async () => {
@@ -552,10 +552,10 @@ describe("toolbar viewport bounds", () => {
   });
 
   it.each([
-    { label: "standard controls", props: {}, settings: {}, surfaceWidth: 297 },
-    { label: "callback Send", props: { onSubmit: vi.fn() }, settings: {}, surfaceWidth: 337 },
-    { label: "manual webhook Send", props: { webhookUrl: "https://example.test/hook" }, settings: { webhooksEnabled: false }, surfaceWidth: 337 },
-    { label: "automatic webhook", props: { webhookUrl: "https://example.test/hook" }, settings: {}, surfaceWidth: 297 },
+    { label: "standard controls", props: {}, settings: {}, surfaceWidth: 337 },
+    { label: "callback Send", props: { onSubmit: vi.fn() }, settings: {}, surfaceWidth: 377 },
+    { label: "manual webhook Send", props: { webhookUrl: "https://example.test/hook" }, settings: { webhooksEnabled: false }, surfaceWidth: 377 },
+    { label: "automatic webhook", props: { webhookUrl: "https://example.test/hook" }, settings: {}, surfaceWidth: 337 },
   ])("keeps $label visible after expanding at the left edge and dragging", ({ props, settings, surfaceWidth }) => {
     // The right-aligned 44px launcher is 20px from the left viewport edge.
     localStorage.setItem("feedback-toolbar-position", JSON.stringify({ x: -273, y: 120 }));
@@ -564,7 +564,7 @@ describe("toolbar viewport bounds", () => {
     document.elementFromPoint = () => null;
     const wrapper = toolbarRoot().querySelector<HTMLElement>("[data-agentation-toolbar]")!;
     const surface = wrapper.firstElementChild!;
-    const visibleLeft = () => Number.parseFloat(wrapper.style.left) + 337 - surfaceWidth;
+    const visibleLeft = () => Number.parseFloat(wrapper.style.left) + 377 - surfaceWidth;
 
     fireEvent.keyDown(document, { key: "f", ctrlKey: true, shiftKey: true });
     expect(visibleLeft()).toBe(20);
@@ -577,7 +577,7 @@ describe("toolbar viewport bounds", () => {
     fireEvent.mouseDown(surface, { button: 0, clientX: 30, clientY: 130, composed: true });
     fireEvent.mouseMove(document.body, { buttons: 1, clientX: 3000, clientY: 130 });
     fireEvent.mouseUp(document.body);
-    expect(Number.parseFloat(wrapper.style.left) + 337).toBe(window.innerWidth - 20);
+    expect(Number.parseFloat(wrapper.style.left) + 377).toBe(window.innerWidth - 20);
   });
 
   it("rechecks the boundary when a Send destination is added while open", () => {

@@ -25,6 +25,7 @@ import {
   IconEyeAnimated,
   IconPausePlayAnimated,
   IconLayout,
+  IconChatEllipsis,
 } from "../icons";
 import { HelpTooltip } from "../help-tooltip";
 import { ToolbarToggleIcon } from "./toolbar-toggle-icon";
@@ -49,6 +50,9 @@ import {
 import {
   loadAnnotations,
   loadAllAnnotations,
+  loadWebsiteFeedback,
+  allocateFeedbackNumber,
+  assignFeedbackNumbers,
   saveAnnotations,
   getStorageKey,
   loadSessionId,
@@ -90,7 +94,7 @@ import {
 } from "../../utils/freeze-animations";
 
 import type { Annotation } from "../../types";
-import { generateOutput, generateOutputHeader } from "../../utils/generate-output";
+import { generateOutput, generateOutputHeader, generateWebsiteOutput } from "../../utils/generate-output";
 import { captureElementAttributes, DEFAULT_IDENTIFYING_ATTRIBUTES } from "../../utils/element-attributes";
 import { formatCopyOutput, type CopyFormat } from "../../utils/copy-format";
 import { copyTextToClipboard } from "../../utils/clipboard";
@@ -100,6 +104,7 @@ import { AnnotationCard } from "./annotation-card";
 import { css as annotationCardCss } from "./annotation-card/styles.module.scss";
 import { AnnotationMarker } from "./annotation-marker";
 import { SettingsPanel } from "./settings-panel";
+import { CommentsPanel } from "./comments-panel";
 import { HoverTooltip } from "./hover-tooltip";
 
 import { css as resetCss } from "../reset.scss";
@@ -114,6 +119,7 @@ import { css as iconTransitionsCss } from "../icon-transitions.module.scss";
 import { css as annotationMarkerCss } from "./annotation-marker/styles.module.scss";
 import { css as checkboxFieldCss } from "./settings-panel/checkbox-field/styles.module.scss";
 import { css as settingsPanelCss } from "./settings-panel/styles.module.scss";
+import { css as commentsPanelCss } from "./comments-panel/styles.module.scss";
 import { css as switchCss } from "../switch/styles.module.scss";
 
 const shadowCss = [
@@ -128,6 +134,7 @@ const shadowCss = [
   annotationCardCss,
   checkboxFieldCss,
   settingsPanelCss,
+  commentsPanelCss,
   switchCss,
 ].join("\n");
 /**
@@ -382,14 +389,20 @@ export type AgentationProps = PageFeedbackToolbarCSSProps;
 
 export function PageFeedbackToolbarCSS(props: PageFeedbackToolbarCSSProps = {}) {
   const pathname = usePagePath(props.useHashLocation ?? false);
-  const activeState = useState(false);
+  const commentsState = useState(() => {
+    try { return sessionStorage.getItem("agentation-comments-open") === "1"; } catch { return false; }
+  });
+  const activeState = useState(() => {
+    try { return sessionStorage.getItem("agentation-comments-locate") !== null; } catch { return false; }
+  });
   const portalHost = useFeedbackPortal(props.portalContainer);
   if (!portalHost) return null;
   return createPortal(<PageFeedbackToolbarForRoute
     {...props}
-    key={props.useHashLocation ? pathname : undefined}
+    key={pathname}
     pathname={pathname}
     activeState={activeState}
+    commentsState={commentsState}
     portalHost={portalHost}
   />, portalHost);
 }
@@ -397,6 +410,7 @@ export function PageFeedbackToolbarCSS(props: PageFeedbackToolbarCSSProps = {}) 
 function PageFeedbackToolbarForRoute({
   pathname,
   activeState,
+  commentsState,
   portalHost,
   useHashLocation = false,
   appName,
@@ -423,9 +437,26 @@ function PageFeedbackToolbarForRoute({
 }: PageFeedbackToolbarCSSProps & {
   pathname: string;
   activeState: [boolean, Dispatch<SetStateAction<boolean>>];
+  commentsState: [boolean, Dispatch<SetStateAction<boolean>>];
   portalHost: HTMLDivElement;
 }) {
   const [isActive, setIsActive] = activeState;
+  const [showComments, setShowComments] = commentsState;
+  const [otherPages, setOtherPages] = useState<Map<string, Annotation[]>>(() => new Map());
+  const commentsButtonRef = useRef<HTMLButtonElement>(null);
+  const [locateId, setLocateId] = useState<string | null>(() => {
+    try {
+      const request = JSON.parse(sessionStorage.getItem("agentation-comments-locate") || "null");
+      return request?.pathname === pathname ? request.id ?? null : null;
+    } catch { return null; }
+  });
+  const toggleComments = useCallback((open: boolean) => {
+    setShowComments(open);
+    try {
+      if (open) sessionStorage.setItem("agentation-comments-open", "1");
+      else sessionStorage.removeItem("agentation-comments-open");
+    } catch { /* storage may be unavailable */ }
+  }, [setShowComments]);
   const [, updateFrameScroll] = useState(0);
   // This owns live subscriptions, so its lifetime must survive memo-cache
   // invalidation during a development refresh.
@@ -441,8 +472,8 @@ function PageFeedbackToolbarForRoute({
     return () => { routeAlive.current = false; };
   }, []);
   const routeTask = useCallback(<T,>(work: () => Promise<T>): Promise<T> =>
-    useHashLocation ? runPageTask(JSON.stringify([endpoint, pathname]), work) : work(),
-    [endpoint, pathname, useHashLocation]);
+    runPageTask(JSON.stringify([endpoint, pathname]), work),
+    [endpoint, pathname]);
   const serverIds = useRef(new Map<string, string>());
   const deletedIds = useRef(new Set<string>());
   const keepFeedback = (annotation: Annotation) => isRenderableAnnotation(annotation) &&
@@ -455,13 +486,14 @@ function PageFeedbackToolbarForRoute({
       serverIds.current.set(localId, saved.id);
       if (deletedIds.current.has(localId)) deletedIds.current.add(saved.id);
     }
-    // Hash routes already queue edits/deletes behind creation. On ordinary
-    // pages those actions may have reached the server before its ID existed.
-    if (!useHashLocation) {
-      const pagePath = new URL(sent.url || window.location.href).pathname;
+    // A comment can be edited from the collection while its upload is in flight,
+    // including after the page toolbar has unmounted.
+    if (localId) {
+      const url = new URL(sent.url || window.location.href);
+      const pagePath = url.pathname + (useHashLocation ? url.hash : "");
       const latest = loadAnnotations<Annotation>(pagePath).find(a => a.id === localId);
       try {
-        if (deletedIds.current.has(localId)) {
+        if (deletedIds.current.has(localId) || !latest) {
           await deleteAnnotationFromServer(args[0], saved.id);
         } else if (latest && latest.comment !== sent.comment) {
           await updateAnnotationOnServer(args[0], saved.id, { comment: latest.comment });
@@ -473,20 +505,30 @@ function PageFeedbackToolbarForRoute({
     }
     return saved;
   };
-  const scopeSession = (session: Awaited<ReturnType<typeof getSession>>) =>
-    useHashLocation ? { ...session, annotations: session.annotations.filter(a =>
-      !deletedIds.current.has(a.id) && matchesPage(a.url || session.url, pathname, window.location.origin)) } : session;
+  const scopeSession = (session: Awaited<ReturnType<typeof getSession>>) => ({ ...session, annotations: session.annotations.filter(a => {
+    if (deletedIds.current.has(a.id)) return false;
+    const url = a.url || session.url;
+    if (!url) return !useHashLocation;
+    if (useHashLocation) return matchesPage(url, pathname, window.location.origin);
+    try { return new URL(url, window.location.origin).pathname === pathname; } catch { return false; }
+  }) });
   const latestPathname = useRef(pathname);
   latestPathname.current = pathname;
   const applySessionFeedback = (before: Annotation[], incoming: Annotation[], sessionId: string, pagePath = pathname) => {
-    const merged = mergeSessionFeedback(before, loadAnnotations<Annotation>(pagePath), incoming, serverIds.current)
-      .filter(keepFeedback);
+    const merged = assignFeedbackNumbers(mergeSessionFeedback(before, loadAnnotations<Annotation>(pagePath), incoming, serverIds.current)
+      .filter(keepFeedback), pagePath, serverIds.current);
     // A response for a page the host has since navigated away from must not
     // become the new page's notes.
     if (pagePath === latestPathname.current && routeAlive.current) setAnnotations(merged);
     saveAnnotationsWithSyncMarker(pagePath, merged, sessionId);
+    if (routeAlive.current) refreshWebsiteFeedback();
   };
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const refreshWebsiteFeedback = useCallback(() => {
+    const groups = loadWebsiteFeedback();
+    groups.delete(pathname);
+    setOtherPages(groups);
+  }, [pathname]);
   const [showMarkers, setShowMarkers] = useState(true);
   const [isToolbarHidden, setIsToolbarHidden] = useState(() => loadToolbarHidden());
   const [isToolbarHiding, setIsToolbarHiding] = useState(false);
@@ -590,11 +632,6 @@ function PageFeedbackToolbarForRoute({
   const [hoveredTargetElements, setHoveredTargetElements] = useState<
     HTMLElement[]
   >([]); // For modifier-click multi-select hover
-  const [renumberFrom, setRenumberFrom] = useState<number | null>(null);
-  const renumberTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (renumberTimeoutRef.current) clearTimeout(renumberTimeoutRef.current);
-  }, []);
   const [editingAnnotation, setEditingAnnotation] = useState<Annotation | null>(
     null,
   );
@@ -869,6 +906,10 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     setMounted(true);
     setScrollY(window.scrollY);
+    if (!locateId) {
+      try { sessionStorage.removeItem("agentation-comments-locate"); } catch { /* storage unavailable */ }
+    }
+    refreshWebsiteFeedback();
     const stored = loadAnnotations<Annotation>(pathname);
     setAnnotations(stored.filter(isRenderableAnnotation));
 
@@ -903,7 +944,20 @@ function PageFeedbackToolbarForRoute({
     } catch (e) {
       // Ignore localStorage errors
     }
-  }, [pathname]);
+  }, [pathname, refreshWebsiteFeedback]);
+
+  useEffect(() => {
+    const refresh = (event: StorageEvent) => {
+      if (event.key === null || event.key.startsWith("feedback-annotations-")) {
+        refreshWebsiteFeedback();
+        if (event.key === null || event.key === getStorageKey(pathname)) {
+          setAnnotations(loadAnnotations<Annotation>(pathname).filter(isRenderableAnnotation));
+        }
+      }
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [pathname, refreshWebsiteFeedback]);
 
   // Save settings
   useEffect(() => {
@@ -1066,6 +1120,7 @@ function PageFeedbackToolbarForRoute({
                   const targetSession = isCurrentPage
                     ? session
                     : await createSession(endpoint, pageUrl);
+                  saveSessionId(pagePath, targetSession.id);
 
                   const results = await Promise.allSettled(
                     unsyncedAnnotations.map((annotation) =>
@@ -1165,13 +1220,6 @@ function PageFeedbackToolbarForRoute({
     }
     setAnnotations(previous => previous.filter(a => !removed.has(a.id)));
     setExitingMarkers(previous => new Set([...previous].filter(id => !removed.has(id))));
-    const notes = wasClearing ? [] : currentAnnotationsRef.current.filter(a => a.kind !== "placement" && a.kind !== "rearrange");
-    const index = notes.findIndex(a => a.id === id);
-    if (index >= 0 && index < notes.length - 1) {
-      setRenumberFrom(previous => previous === null ? index : Math.min(previous, index));
-      if (renumberTimeoutRef.current) clearTimeout(renumberTimeoutRef.current);
-      renumberTimeoutRef.current = originalSetTimeout(() => setRenumberFrom(null), 200);
-    }
   }, [finishClearBatch]);
 
   // Apply both live resolutions and statuses missed during a broken stream.
@@ -1350,6 +1398,7 @@ function PageFeedbackToolbarForRoute({
             cssClasses: getElementClasses(element),
           };
 
+          newAnnotation.feedbackNumber = allocateFeedbackNumber();
           setAnnotations((prev) => [...prev, newAnnotation]);
         }, annotationDelay),
       );
@@ -1400,7 +1449,8 @@ function PageFeedbackToolbarForRoute({
     } else {
       localStorage.removeItem(getStorageKey(pathname));
     }
-  }, [annotations, pathname, mounted, currentSessionId, isClearing, exitingMarkers]);
+    refreshWebsiteFeedback();
+  }, [annotations, pathname, mounted, currentSessionId, isClearing, exitingMarkers, refreshWebsiteFeedback]);
 
   // Load design placements from localStorage on mount
   useEffect(() => {
@@ -2662,6 +2712,7 @@ function PageFeedbackToolbarForRoute({
 
       const newAnnotation: Annotation = {
         id: pendingAnnotation.id,
+        feedbackNumber: allocateFeedbackNumber(),
         x: pendingAnnotation.x,
         y: pendingAnnotation.y,
         comment,
@@ -2684,6 +2735,7 @@ function PageFeedbackToolbarForRoute({
         frame: pendingAnnotation.frame,
         scrollContainer: pendingAnnotation.scrollContainer,
         elementBoundingBoxes: pendingAnnotation.elementBoundingBoxes,
+        url: window.location.href,
         // Protocol fields for server sync
         ...(endpoint && currentSessionId
           ? {
@@ -2698,6 +2750,7 @@ function PageFeedbackToolbarForRoute({
       };
 
       setAnnotations((prev) => [...prev, newAnnotation]);
+      saveAnnotations(pathname, [...loadAnnotations<Annotation>(pathname), newAnnotation]);
       setPendingAnnotation({ ...pendingAnnotation, isSubmitted: true });
       // Prevent immediate hover on newly added marker
       recentlyAddedIdRef.current = newAnnotation.id;
@@ -2715,7 +2768,7 @@ function PageFeedbackToolbarForRoute({
       if (endpoint && currentSessionId) {
         routeTask(async () => {
             const serverAnnotation = await syncPageAnnotation(endpoint, currentSessionId, newAnnotation);
-            if (useHashLocation) {
+            if (routeAlive.current === false || useHashLocation) {
               // Keep the old route's saved ID correct even if its UI unmounted.
               // Read the latest storage so unrelated additions/deletions survive.
               const saved = loadAnnotations<Annotation>(pathname);
@@ -3215,7 +3268,7 @@ function PageFeedbackToolbarForRoute({
   const canSend =
     onSubmit != null || (hasWebhookTarget && !settings.webhooksEnabled);
   // Match the CSS surface widths; MCP status does not control Send visibility.
-  const toolbarContentWidth = isActive ? (canSend ? 337 : 297) : 44;
+  const toolbarContentWidth = isActive ? (canSend ? 377 : 337) : 44;
 
   // Send to webhook
   const sendToWebhook = useCallback(async () => {
@@ -3345,7 +3398,7 @@ function PageFeedbackToolbarForRoute({
 
         // Constrain to viewport
         const padding = 20;
-        const wrapperWidth = 337; // .toolbar wrapper width
+        const wrapperWidth = 377; // .toolbar wrapper width
         const toolbarHeight = 44;
 
         // Content is right-aligned within wrapper via margin-left: auto
@@ -3431,7 +3484,7 @@ function PageFeedbackToolbarForRoute({
 
     const constrainPosition = () => {
       const padding = 20;
-      const wrapperWidth = 337; // .toolbar wrapper width
+      const wrapperWidth = 377; // .toolbar wrapper width
       const toolbarHeight = 44;
 
       let newX = toolbarPosition.x;
@@ -3483,6 +3536,13 @@ function PageFeedbackToolbarForRoute({
         target.isContentEditable;
 
       if (e.key === "Escape") {
+        if (target.nodeType === 1 && closestCrossingShadow(target, "[data-agentation-comments-panel]")) return;
+        if (showComments && !pendingAnnotation && !editingAnnotation) {
+          e.preventDefault();
+          toggleComments(false);
+          (isActive ? commentsButtonRef.current : launcherRef.current)?.focus();
+          return;
+        }
         if (portalContainer && !pendingAnnotation && !editingAnnotation &&
             (isActive || showSettings || isDesignMode || isDrawMode || pendingMultiSelectElements.length)) {
           e.preventDefault();
@@ -3519,6 +3579,13 @@ function PageFeedbackToolbarForRoute({
           hideTooltipsUntilMouseLeave();
           deactivate();
         }
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "l" && !isTyping && !e.repeat) {
+        e.preventDefault();
+        toggleComments(!showComments);
+        setShowSettings(false);
+        return;
       }
 
       // Cmd+Shift+F / Ctrl+Shift+F to toggle feedback mode
@@ -3629,6 +3696,8 @@ function PageFeedbackToolbarForRoute({
     clearAll,
     pendingMultiSelectElements,
     showSettings,
+    showComments,
+    toggleComments,
     deactivate,
     openDesignMode,
     closeDesignMode,
@@ -3652,7 +3721,7 @@ function PageFeedbackToolbarForRoute({
   );
   const visibleAnnotations = markerAnnotations.flatMap((annotation, index) => {
     const placed = placeAnnotation(annotation);
-    return placed ? [{ ...placed, index }] : [];
+    return placed ? [{ ...placed, index: (annotation.feedbackNumber ?? index + 1) - 1 }] : [];
   });
   const pendingMarker = pendingAnnotation && !pendingAnnotation.isSubmitted
     ? placeAnnotation({ ...pendingAnnotation, comment: "", timestamp: 0 }) : null;
@@ -3717,6 +3786,85 @@ function PageFeedbackToolbarForRoute({
   const cardAnnotation = editingAnnotation ?? (shouldShowMarkers && !pendingAnnotation && !isClearing
     ? annotations.find(a => a.id === hoveredMarkerId && !exitingMarkers.has(a.id)) : null);
 
+  const websiteGroups = new Map(otherPages);
+  const currentComments = markerAnnotations.filter(a => !exitingMarkers.has(a.id));
+  if (currentComments.length) websiteGroups.set(pathname, currentComments);
+  const sortedGroups = new Map([...websiteGroups].sort(([a], [b]) => a === pathname ? -1 : b === pathname ? 1 : a.localeCompare(b)));
+  const websiteCount = [...sortedGroups.values()].reduce((total, comments) => total + comments.length, 0);
+
+  const copyComments = async (page?: string) => {
+    const groups = loadWebsiteFeedback();
+    if (currentComments.length) groups.set(pathname, currentComments);
+    else groups.delete(pathname);
+    const output = generateWebsiteOutput(page === undefined ? groups : new Map([[page, groups.get(page) ?? []]]),
+      settings.outputDetail, { appName });
+    if (!output) return false;
+    const success = !copyToClipboard || await copyTextToClipboard(output);
+    onCopy?.(output);
+    return success;
+  };
+
+  const editComment = (page: string, id: string, comment: string) => {
+    const records = page === pathname ? annotations : loadAnnotations<Annotation>(page);
+    const annotation = records.find(a => a.id === id);
+    if (!annotation) return;
+    const updated = { ...annotation, comment };
+    const next = records.map(a => a.id === id ? updated : a);
+    if (page === pathname) setAnnotations(next);
+    else { saveAnnotations(page, next); refreshWebsiteFeedback(); }
+    onAnnotationUpdate?.(updated);
+    void fireWebhook("annotation.update", { annotation: updated, url: updated.url ?? new URL(page, window.location.origin).href });
+    if (endpoint && (page === pathname || annotation._syncedTo || annotation.sessionId)) {
+      void updateAnnotationOnServer(endpoint, serverIds.current.get(id) ?? id, { comment })
+        .catch(error => console.warn("[Agentation] Failed to update comment:", error));
+    }
+  };
+
+  const deleteComment = (page: string, id: string) => {
+    if (page === pathname) { deleteAnnotation(id); return; }
+    const records = loadAnnotations<Annotation>(page);
+    const annotation = records.find(a => a.id === id);
+    if (!annotation) return;
+    saveAnnotations(page, records.filter(a => a.id !== id));
+    refreshWebsiteFeedback();
+    onAnnotationDelete?.(annotation);
+    void fireWebhook("annotation.delete", { annotation, url: annotation.url ?? new URL(page, window.location.origin).href });
+    if (endpoint && (annotation._syncedTo || annotation.sessionId)) {
+      void deleteAnnotationFromServer(endpoint, id).catch(error => console.warn("[Agentation] Failed to delete comment:", error));
+    }
+  };
+
+  const navigateToComment = (page: string, id?: string) => {
+    if (page !== pathname) {
+      const destination = new URL(page, window.location.origin);
+      if (destination.origin !== window.location.origin) return;
+      try { sessionStorage.setItem("agentation-comments-locate", JSON.stringify({ pathname: page, id })); } catch { /* unavailable storage */ }
+      setIsActive(true);
+      window.location.assign(destination.href);
+      return;
+    }
+    setIsActive(true);
+    setShowMarkers(true);
+    if (isDesignMode) closeDesignMode();
+    if (isDrawMode) setIsDrawMode(false);
+    if (id) setLocateId(id);
+  };
+
+  useEffect(() => {
+    if (!locateId || !markersVisible) return;
+    const placed = visibleAnnotations.find(({ annotation }) => annotation.id === locateId);
+    if (!placed) return;
+    const marker = [...(portalWrapperRef.current?.querySelectorAll<HTMLButtonElement>("[data-annotation-id]") ?? [])]
+      .find(el => el.dataset.annotationId === locateId);
+    if (!marker) return;
+    if (placed.pinned && revealPinnedMarker(locateId)) return;
+    marker.scrollIntoView?.({ block: "center", inline: "nearest", behavior: "smooth" });
+    marker.focus({ preventScroll: true });
+    handleMarkerHover(placed.annotation);
+    setLocateId(null);
+    try { sessionStorage.removeItem("agentation-comments-locate"); } catch { /* unavailable storage */ }
+  });
+
   const freezeLabel = isFrozen ? "Resume animations" : "Pause animations";
   const designModeLabel = isDesignMode ? "Exit layout mode" : "Layout mode";
   const markersLabel = showMarkers ? "Hide markers" : "Show markers";
@@ -3727,6 +3875,15 @@ function PageFeedbackToolbarForRoute({
     : copyFormat === "classes" ? "Copy classes"
     : isDesignMode && blankCanvas ? "Copy layout" : "Copy feedback";
   const controlTabIndex = isActive ? 0 : -1;
+  const panelWidth = Math.min(400, window.innerWidth - 24);
+  const panelLeft = toolbarPosition ? Math.max(12, Math.min(toolbarPosition.x + 377 - panelWidth, window.innerWidth - panelWidth - 12)) - toolbarPosition.x : undefined;
+  const commentsPanelStyle = toolbarPosition ? {
+    left: panelLeft,
+    right: "auto",
+    ...(toolbarPosition.y < window.innerHeight / 2
+      ? { top: 52, bottom: "auto", maxHeight: Math.max(100, window.innerHeight - toolbarPosition.y - 64) }
+      : { maxHeight: Math.max(100, toolbarPosition.y - 20) }),
+  } : undefined;
 
   if (!mounted) return null;
   if (isToolbarHidden) return null;
@@ -3752,6 +3909,19 @@ function PageFeedbackToolbarForRoute({
                 : undefined
             }
           >
+            {showComments && <CommentsPanel
+              groups={sortedGroups}
+              pathname={pathname}
+              isDarkMode={isDarkMode}
+              enableKeyboardShortcuts={enableKeyboardShortcuts}
+              style={commentsPanelStyle}
+              onClose={() => { toggleComments(false); (isActive ? commentsButtonRef.current : launcherRef.current)?.focus(); }}
+              onCopyAll={() => copyComments()}
+              onCopyPage={copyComments}
+              onNavigate={navigateToComment}
+              onEdit={editComment}
+              onDelete={deleteComment}
+            />}
             {/* Morphing container */}
             <div
               className={`${styles.toolbarContainer} ${isActive ? styles.expanded : styles.collapsed} ${showEntranceAnimation ? styles.entrance : ""} ${isToolbarHiding ? styles.hiding : ""} ${canSend ? styles.serverConnected : ""}`}
@@ -3871,6 +4041,18 @@ function PageFeedbackToolbarForRoute({
                   </span>
                 </div>
 
+                <div className={styles.buttonWrapper}>
+                  <button ref={commentsButtonRef} type="button"
+                    className={styles.controlButton} data-active={showComments}
+                    aria-label="Comments" aria-expanded={showComments}
+                    aria-keyshortcuts={enableKeyboardShortcuts ? "Meta+Shift+L Control+Shift+L" : undefined}
+                    tabIndex={controlTabIndex}
+                    onClick={() => { toggleComments(!showComments); setShowSettings(false); hideTooltipsUntilMouseLeave(); }}>
+                    <IconChatEllipsis size={24} />
+                    {websiteCount > 0 && <span className={styles.commentsBadge} aria-hidden="true">{websiteCount}</span>}
+                  </button>
+                  <span className={styles.buttonTooltip}>Comments ({websiteCount})</span>
+                </div>
                 <div className={styles.buttonWrapper}>
                   <button
                     className={`${styles.controlButton} ${copied ? styles.statusShowing : ""}`}
@@ -4024,9 +4206,9 @@ function PageFeedbackToolbarForRoute({
                 >
                   <span className={styles.toggleIcon}>
                     <ToolbarToggleIcon active={isActive} />
-                    {markerAnnotations.length > 0 && (
+                    {websiteCount > 0 && (
                       <span className={`${styles.badge} ${isActive ? styles.fadeOut : ""} ${showEntranceAnimation ? styles.entrance : ""}`}>
-                        {markerAnnotations.length}
+                        {websiteCount}
                       </span>
                     )}
                   </span>
@@ -4384,7 +4566,6 @@ function PageFeedbackToolbarForRoute({
                     isRemoving={exitingMarkers.has(annotation.id)}
                     onRemoveComplete={finishMarkerRemoval}
                     isEditingAny={!!editingAnnotation}
-                    renumberFrom={renumberFrom}
                     markerClickBehavior={settings.markerClickBehavior}
                     onHoverEnter={handleMarkerEnter}
                     onHoverLeave={handleMarkerLeave}
@@ -4417,7 +4598,6 @@ function PageFeedbackToolbarForRoute({
                     isRemoving={exitingMarkers.has(annotation.id)}
                     onRemoveComplete={finishMarkerRemoval}
                     isEditingAny={!!editingAnnotation}
-                    renumberFrom={renumberFrom}
                     markerClickBehavior={settings.markerClickBehavior}
                     onHoverEnter={handleMarkerEnter}
                     onHoverLeave={handleMarkerLeave}

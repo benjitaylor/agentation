@@ -10,6 +10,7 @@ export type Annotation = {
   element: string;
   elementPath: string;
   timestamp: number;
+  feedbackNumber?: number;
   selectedText?: string;
   boundingBox?: { x: number; y: number; width: number; height: number };
   nearbyText?: string;

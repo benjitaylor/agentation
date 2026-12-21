@@ -137,7 +137,7 @@ describe("hash route isolation",()=>{
     expect(ui().getByRole("button",{name:"Exit"})).toBeTruthy();
     const second=await copy(onCopy);expect(second).toContain("Note for b");expect(second).toContain("Layout for b");expect(second).not.toContain("Note for a");expect(second).not.toContain("Layout for a");
     navigate("a");expect(await copy(onCopy)).toContain("Note for a");
-    expect(loadAnnotations(path)).toEqual(legacy);
+    expect(loadAnnotations(path)).toEqual([{ ...legacy[0], feedbackNumber: expect.any(Number) }]);
     expect(loadAnnotations<Annotation>(route("b"))[0].comment).toBe("Note for b");
   });
 

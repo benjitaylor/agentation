@@ -35,7 +35,7 @@ export function generateOutput(
   annotations: Annotation[],
   pathname: string,
   detailLevel: OutputDetailLevel = "standard",
-  options: { appName?: string } = {},
+  options: { appName?: string; pageUrl?: string } = {},
 ): string {
   if (annotations.length === 0) return "";
 
@@ -50,7 +50,7 @@ export function generateOutput(
     output += `\n**Environment:**\n`;
     output += `- Viewport: ${viewport}\n`;
     if (typeof window !== "undefined") {
-      output += `- URL: ${window.location.href}\n`;
+      output += `- URL: ${options.pageUrl ?? window.location.href}\n`;
       output += `- User Agent: ${navigator.userAgent}\n`;
       output += `- Timestamp: ${new Date().toISOString()}\n`;
       output += `- Device Pixel Ratio: ${window.devicePixelRatio}\n`;
@@ -62,14 +62,15 @@ export function generateOutput(
   output += "\n";
 
   annotations.forEach((a, i) => {
+    const number = a.feedbackNumber ?? i + 1;
     if (detailLevel === "compact") {
-      output += `${i + 1}. **${a.element}**${a.sourceFile ? ` (${a.sourceFile})` : ""}: ${a.comment}`;
+      output += `${a.feedbackNumber ? `#${number}` : `${number}.`} **${a.element}**${a.sourceFile ? ` (${a.sourceFile})` : ""}: ${a.comment}`;
       if (a.selectedText) {
         output += ` (re: "${a.selectedText.slice(0, 30)}${a.selectedText.length > 30 ? "..." : ""}")`;
       }
       output += "\n";
     } else if (detailLevel === "forensic") {
-      output += `### ${i + 1}. ${a.element}\n`;
+      output += `### ${number}. ${a.element}\n`;
       if (a.isMultiSelect && a.fullPath) {
         output += `*Forensic data shown for first element of selection*\n`;
       }
@@ -107,7 +108,7 @@ export function generateOutput(
       output += `**Feedback:** ${a.comment}\n\n`;
     } else {
       // standard and detailed
-      output += `### ${i + 1}. ${a.element}\n`;
+      output += `### ${number}. ${a.element}\n`;
       output += `**Location:** ${a.elementPath}\n`;
       if (a.sourceFile) {
         output += `**Source:** ${a.sourceFile}\n`;
@@ -134,4 +135,21 @@ export function generateOutput(
   });
 
   return output.trim();
+}
+
+/** Format website feedback using the same detail settings as page feedback. */
+export function generateWebsiteOutput(
+  groups: ReadonlyMap<string, Annotation[]>,
+  detailLevel: OutputDetailLevel = "standard",
+  options: { appName?: string } = {},
+): string {
+  const pages = Array.from(groups).filter(([, annotations]) => annotations.length > 0);
+  if (!pages.length) return "";
+  const count = pages.reduce((total, [, annotations]) => total + annotations.length, 0);
+  const sections = pages.map(([path, annotations]) => {
+    const pageUrl = typeof window !== "undefined" ? new URL(path, window.location.origin).href : path;
+    return generateOutput(annotations, path, detailLevel, { ...options, pageUrl })
+      .replace(`## Page Feedback: ${path}`, `## Page: ${path}`);
+  });
+  return `# Website Feedback — ${count} comment${count === 1 ? "" : "s"}\n\n${sections.join("\n\n")}`;
 }

@@ -196,7 +196,7 @@
 }
 
 .toolbar {
-  width: 337px;
+  width: 377px;
   font-family:
     system-ui,
     -apple-system,
@@ -269,10 +269,10 @@
     border-radius: 22px;
     // 34px controls inside a 44px pill: keep the end controls concentric.
     padding: 5px;
-    width: 297px;
+    width: 337px;
 
     &.serverConnected {
-      width: 337px;
+      width: 377px;
     }
   }
 }
@@ -471,6 +471,23 @@
   &.entrance {
     animation: badgeEnter 0.3s cubic-bezier(0.34, 1.2, 0.64, 1) 0.4s both;
   }
+}
+
+.commentsBadge {
+  position: absolute;
+  right: -1px;
+  top: -2px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 8px;
+  padding: 0 3px;
+  background: var(--agentation-color-accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .controlButton {
@@ -1109,22 +1126,6 @@
 
   &.hovered {
     background-color: var(--agentation-color-red);
-  }
-}
-
-.renumber {
-  display: block;
-  animation: renumberRoll 0.2s ease-out;
-}
-
-@keyframes renumberRoll {
-  0% {
-    transform: translateX(-40%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
   }
 }
 

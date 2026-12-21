@@ -75,7 +75,7 @@ describe("clear batches", () => {
       ]);
       await act(async () => finishes.forEach(finish => finish()));
       expect(root().getAllByRole("button", { name: /^Edit annotation/ })).toHaveLength(1);
-      fireEvent.click(root().getByRole("button", { name: /^Edit annotation 1:/ }));
+      fireEvent.click(root().getByRole("button", { name: /^Edit annotation 101:/ }));
       expect(root().getByDisplayValue("Keep this new note")).toBeTruthy();
     } finally {
       document.elementFromPoint = original;
@@ -314,7 +314,7 @@ describe("host integration options", () => {
     expect(root().getByDisplayValue("Second note")).toBeTruthy();
   });
 
-  it("renumbers remaining markers when deletion finishes, with the number animation", async () => {
+  it("keeps remaining marker numbers stable after deletion", async () => {
     localStorage.setItem(getStorageKey(window.location.pathname), JSON.stringify([
       note, { ...note, id: "second-note", element: "second target" },
       { ...note, id: "third-note", element: "third target" },
@@ -325,12 +325,12 @@ describe("host integration options", () => {
     fireEvent.click(root().getByRole("button", { name: "Delete annotation" }));
     expect(remaining.firstElementChild?.textContent).toBe("2");
     await waitFor(() => {
-      expect(remaining.firstElementChild?.textContent).toBe("1");
-      expect(remaining.firstElementChild?.className).toContain("renumber");
+      expect(remaining.firstElementChild?.textContent).toBe("2");
+      expect(remaining.firstElementChild?.className).not.toContain("renumber");
     });
   });
 
-  it("keeps the roll animation when two markers are deleted before either exit finishes", async () => {
+  it("keeps the remaining number when two markers are deleted before either exit finishes", async () => {
     localStorage.setItem("feedback-toolbar-settings", JSON.stringify({ markerClickBehavior: "delete" }));
     localStorage.setItem(getStorageKey(window.location.pathname), JSON.stringify([
       note, { ...note, id: "second-note", element: "second target" },
@@ -344,8 +344,8 @@ describe("host integration options", () => {
     fireEvent.click(second);
     expect(last.firstElementChild?.textContent).toBe("3");
     await waitFor(() => {
-      expect(last.firstElementChild?.textContent).toBe("1");
-      expect(last.firstElementChild?.className).toContain("renumber");
+      expect(last.firstElementChild?.textContent).toBe("3");
+      expect(last.firstElementChild?.className).not.toContain("renumber");
     });
   });
 
@@ -372,8 +372,8 @@ describe("host integration options", () => {
     expect(onDelete).toHaveBeenCalledOnce();
     await act(async () => finish());
     expect(marker.isConnected).toBe(false);
-    expect(remaining.firstElementChild?.textContent).toBe("1");
-    expect(remaining.firstElementChild?.className).toContain("renumber");
+    expect(remaining.firstElementChild?.textContent).toBe("2");
+    expect(remaining.firstElementChild?.className).not.toContain("renumber");
   });
 
   it("handles out-of-order deletion completions without removing another note", async () => {
@@ -391,10 +391,10 @@ describe("host integration options", () => {
     fireEvent.click(second);
     await act(async () => finishSecond());
     expect(first.isConnected).toBe(true);
-    expect(third.firstElementChild?.textContent).toBe("2");
+    expect(third.firstElementChild?.textContent).toBe("3");
     await act(async () => finishFirst());
-    expect(third.firstElementChild?.textContent).toBe("1");
-    expect(third.firstElementChild?.className).toContain("renumber");
+    expect(third.firstElementChild?.textContent).toBe("3");
+    expect(third.firstElementChild?.className).not.toContain("renumber");
   });
 
   it("waits for Cancel's actual exit and returns focus without a second close timer", async () => {
@@ -540,7 +540,7 @@ describe("host integration options", () => {
     };
     localStorage.setItem(
       getStorageKey(window.location.pathname),
-      JSON.stringify([note, frameNote, { ...note, id: "last-note", comment: "Last note" }]),
+      JSON.stringify([{ ...note, feedbackNumber: 1 }, { ...frameNote, feedbackNumber: 2 }, { ...note, id: "last-note", comment: "Last note", feedbackNumber: 3 }]),
     );
     const markers = () =>
       [

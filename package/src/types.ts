@@ -4,6 +4,7 @@
 
 export type Annotation = {
   id: string;
+  feedbackNumber?: number;
   x: number; // % of viewport width
   y: number; // px from top of document (absolute) OR viewport (if isFixed)
   comment: string;
