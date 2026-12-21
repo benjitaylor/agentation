@@ -277,6 +277,42 @@
   }
 }
 
+// Dock the toolbar on narrow screens. A wrapped control row retains full
+// touch targets and lets the comments panel use the space above the toolbar.
+@media (max-width: 480px) {
+  .toolbar {
+    width: min(377px, calc(100vw - 24px));
+    left: auto !important;
+    top: auto !important;
+    right: max(12px, env(safe-area-inset-right)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .toolbarContainer.expanded,
+  .toolbarContainer.expanded.serverConnected {
+    width: 100%;
+    height: auto;
+    min-height: 54px;
+    border-radius: 16px;
+    justify-content: flex-start;
+    padding: 5px 49px 5px 5px;
+
+    .controlsContent {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(44px, 1fr));
+      gap: 4px;
+      width: 100%;
+    }
+
+    .controlButton { width: 44px; height: 44px; }
+    .togglePlaceholder { display: none; }
+    .sendButtonWrapper:not(.sendButtonVisible) { display: none; }
+    .sendButtonWrapper.sendButtonVisible { width: 44px; }
+  }
+
+  .buttonWrapper .buttonTooltip { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toolbar,
   .toolbarContainer {

@@ -155,3 +155,30 @@
   font-size: 11px;
   kbd { white-space: nowrap; font: inherit; background: var(--button); border-radius: 4px; padding: 3px 5px; }
 }
+
+@media (max-width: 480px) {
+  .panel {
+    left: auto !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: calc(100% + 8px) !important;
+    width: min(400px, calc(100vw - 24px));
+    max-height: min(636px, calc(100dvh - 132px - env(safe-area-inset-bottom))) !important;
+  }
+  .header { padding: 12px 14px; }
+  .copyAll, .close, .smallButton, .iconButton { min-height: 44px; }
+  .close, .iconButton { min-width: 44px; }
+  .groups { padding: 0 10px; }
+  .comment { gap: 6px; padding: 9px 3px; }
+  .commentBody { min-height: 44px; }
+  .actions { gap: 0; }
+  .footer { padding: 8px 12px; flex-wrap: wrap; }
+  .footer kbd { display: none; }
+  .editor textarea { font-size: 16px; }
+}
+
+@media (max-height: 480px) {
+  .header { padding-block: 8px; }
+  .header p { margin-bottom: 6px; }
+  .footer { padding-block: 6px; }
+}

@@ -245,7 +245,7 @@ Agentation captures class names, selectors, and element positions so AI agents c
 ## Requirements
 
 - React 18+
-- Desktop browser (mobile not supported)
+- Desktop browser recommended for drawing and layout gestures. Tap annotations and the Comments panel also work on narrow viewports.
 
 ## Docs
 
