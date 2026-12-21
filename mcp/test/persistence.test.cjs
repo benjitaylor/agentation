@@ -49,6 +49,20 @@ test('iframe coordinates survive reopen and unrelated edits',t=>{
  store.close();store=createSQLiteStore(path);t.after(()=>store.close());
  assert.deepEqual(store.getAnnotation(note.id).frame,frame);
 });
+test('scroll container coordinates survive reopen and edits',t=>{
+ const path=fixture(t);let store=createSQLiteStore(path);
+ const session=store.createSession('http://review.localhost');
+ const scrollContainer={selector:['#scroll-panel'],x:10,y:20};
+ const attributes={'data-qa':'checkout'};
+ const note=store.addAnnotation(session.id,{...sample,scrollContainer,attributes});
+ store.updateAnnotation(note.id,{comment:'Changed'});
+ store.close();store=createSQLiteStore(path);t.after(()=>store.close());
+ assert.deepEqual(store.getAnnotation(note.id).scrollContainer,scrollContainer);
+ const updated={...scrollContainer,y:40};
+ const result=store.updateAnnotation(note.id,{scrollContainer:updated});
+ assert.deepEqual(result.scrollContainer,updated);
+ assert.deepEqual(result.attributes,attributes);
+});
 test('old database migrates once and tenant reads retain source locations',t=>{
  const path=fixture(t);
  createSQLiteStore(path).close();
