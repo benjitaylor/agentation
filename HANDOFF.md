@@ -1,6 +1,6 @@
 # Agentation project handoff
 
-Updated December 21, 2026.
+Updated December 21, 2026, after the user's hands-on review.
 
 ## Repository and workflow
 
@@ -9,7 +9,7 @@ Updated December 21, 2026.
 - Local baseline: `main` at `ef18901` after integrating seven upstream PRs and a React hydration compatibility fix.
 - Feature branch: `feature/website-wide-feedback`.
 - Feature implementation commit: `a4dd6c4`.
-- The feature branch contains the responsive follow-up and this handoff. The user wants to try the feature before merging it into `main`. Ask explicitly before pushing, merging into `main`, publishing, or deploying.
+- The [feature branch on the fork](https://github.com/ExploreInsight/agentation/tree/feature/website-wide-feedback) contains the feature, responsive follow-up, and this handoff. The user authorized pushing this branch and wants to finish testing it before merging into `main`. Ask explicitly before merging into `main`, publishing, or deploying.
 
 Read the root and package `AGENTS.md` instructions before further work. Use Trail in the repository root for architecture and code discovery. The dependency lockfiles are managed with pnpm 10. Use Node 22 for the existing test environment and native SQLite dependency.
 
@@ -76,6 +76,22 @@ Responsive browser checks covered 320×568, 375×667, 390×844, 667×375, 768×9
 Recorded walkthrough, screenshots and a real Copy all sample are available in the Codex visualization workspace at `/Users/chirag/.codex/visualizations/2026/12/21/01a2995e-c5b6-7a20-b986-049f6bd05236/` with names `agentation-website-feedback-demo.webm`, `agentation-demo-comments.png`, `agentation-demo-mobile.png`, and `agentation-demo-copy-all.md`. They are local review artifacts outside the Git repository.
 
 ## Remaining work and decisions
+
+### Next UX improvement — quick browsing and annotation switching
+
+During hands-on testing, the user confirmed that annotations are being collected across pages. The friction is the repeated need to exit annotation mode, navigate from the current page to another page (for example Home to Blog or News), and re-enter annotation mode to keep commenting. The user wants a faster workflow and control over shortcuts in Settings, potentially through a dedicated Keyboard shortcuts settings page. This is tomorrow's handoff item; discuss the interaction details with the user before implementing it.
+
+Proposed behavior to review:
+
+- Switch between browsing and annotation mode with a single keyboard shortcut. Normal website links and controls should work immediately in browsing mode, including while the comments panel is open.
+- Keep the website-wide comment collection, stable numbers, and draft feedback available when switching modes or moving between pages. Restore the expected annotation state when the user starts annotating the next page.
+- Provide a discoverable Keyboard shortcuts section in Settings with the current bindings, the ability to customize the relevant shortcuts, and a reset to the defaults. Consider conflicts with browser and host application shortcuts, typing in inputs, and accessibility.
+- Let users control the quick-switch behavior without having to repeatedly open Settings or manually close and reopen the toolbar. Confirm the desired behavior for marker visibility and the comments panel during browsing.
+- Test the complete Home → Blog/News → annotation flow, including keyboard toggling, normal page navigation, persisted shortcut preferences, and unchanged comment numbering and history.
+
+Existing controls to build on are `Cmd/Ctrl + Shift + F` for toggling feedback mode and `Cmd/Ctrl + Shift + L` for toggling the comments panel. The toolbar's keyboard handler, activation state, and settings panel are in `package/src/components/page-toolbar-css/`; keep the two modes and existing public integration callbacks compatible. No shortcut changes have been implemented during this handoff update.
+
+### Other pending work
 
 1. User needs to review and approve the feature branch before any integration into `main`.
 2. The first feature retains the existing browser-origin storage scope and optional hash-routing behavior. Simultaneous annotation creation from independent tabs, cross-origin collection sharing, cross-device synchronization, and all mobile drawing or layout gestures have not been claimed as verified.
