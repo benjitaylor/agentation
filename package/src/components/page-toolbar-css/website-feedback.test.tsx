@@ -40,6 +40,112 @@ afterEach(() => {
   history.replaceState(null, "", "/");
 });
 
+describe("quick browsing and shortcuts", () => {
+  const switchMode = (target: Document | HTMLElement = document, key = "f") =>
+    fireEvent.keyDown(target, { key, ctrlKey: true, shiftKey: true, composed: true });
+
+  it("browses normally, preserves a draft across routes, and continues numbering", async () => {
+    const navigateToNews = vi.fn(() => navigate("/news"));
+    render(<>
+      <p data-testid="target">Target</p>
+      <button onClick={navigateToNews}>News</button>
+      <input aria-label="Host search" />
+      <PageFeedbackToolbarCSS />
+    </>);
+
+    expect(switchMode(screen.getByRole("textbox", { name: "Host search" }))).toBe(true);
+    expect(ui().getByRole("button", { name: "Start feedback mode" })).toBeTruthy();
+    switchMode();
+    await addComment("Home saved");
+    shortcut();
+    await waitFor(() => expect(ui().getByText("Home saved")).toBeTruthy());
+
+    // Start composing another note, then temporarily browse from its editor.
+    const target = screen.getByTestId("target");
+    fireEvent.click(target, { clientX: 150, clientY: 120 });
+    const editor = ui().getByRole("textbox");
+    fireEvent.change(editor, { target: { value: "Home draft" } });
+    switchMode(editor);
+    expect(ui().getByRole("button", { name: "Start feedback mode" })).toBeTruthy();
+    expect(ui().getByText("Home saved")).toBeTruthy();
+    expect(ui().queryByRole("textbox")).toBeNull();
+    await waitFor(() => expect(root().querySelectorAll("[data-annotation-marker]")).toHaveLength(0));
+    fireEvent.click(screen.getByRole("button", { name: "News" }));
+    expect(navigateToNews).toHaveBeenCalledOnce();
+    expect(location.pathname).toBe("/news");
+    expect(ui().getByText("Home saved")).toBeTruthy();
+
+    switchMode();
+    await addComment("News note");
+    switchMode();
+    navigate("/");
+    switchMode();
+    await waitFor(() => expect((ui().getByRole("textbox") as HTMLTextAreaElement).value).toBe("Home draft"));
+    fireEvent.click(ui().getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(loadAnnotations<Annotation>("/").map(a => a.feedbackNumber)).toEqual([1, 3]));
+    expect(loadAnnotations<Annotation>("/news")[0].feedbackNumber).toBe(2);
+  });
+
+  it("resumes an unsaved edit without replacing the original comment until Save", async () => {
+    mount();
+    switchMode();
+    await addComment("Original note");
+    await waitFor(() => expect(root().querySelector('[data-annotation-marker]')).not.toBeNull());
+    const marker = root().querySelector<HTMLButtonElement>('[data-annotation-marker]')!;
+    fireEvent.click(marker);
+    const editor = await waitFor(() => ui().getByRole("textbox"));
+    fireEvent.change(editor, { target: { value: "Edited draft" } });
+    switchMode(editor);
+    expect(loadAnnotations<Annotation>("/")[0].comment).toBe("Original note");
+    navigate("/news");
+    navigate("/");
+    switchMode();
+    await waitFor(() => expect((ui().getByRole("textbox") as HTMLTextAreaElement).value).toBe("Edited draft"));
+    fireEvent.click(ui().getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(loadAnnotations<Annotation>("/")[0].comment).toBe("Edited draft"));
+    expect(loadAnnotations<Annotation>("/")[0].feedbackNumber).toBe(1);
+  });
+
+  it("records distinct shortcuts, avoids typing conflicts, persists across routes, and resets", async () => {
+    const view = render(<><input aria-label="Host search" /><PageFeedbackToolbarCSS /></>);
+    switchMode();
+    fireEvent.click(ui().getByRole("button", { name: "Settings" }));
+    fireEvent.click([...root().querySelectorAll("button")].find(button => button.textContent?.trim() === "Keyboard shortcuts" && !button.closest("[inert]"))!);
+    const feedback = root().querySelector<HTMLInputElement>('input[aria-label="Toggle feedback mode shortcut"]')!;
+    const comments = root().querySelector<HTMLInputElement>('input[aria-label="Toggle comments panel shortcut"]')!;
+    fireEvent.focus(feedback);
+    switchMode(feedback, "l");
+    expect(ui().getByText("This shortcut is already in use.")).toBeTruthy();
+    switchMode(feedback, "g");
+
+    expect(ui().getByRole("button", { name: "Exit" }).getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+G Control+Shift+G");
+    fireEvent.focus(comments);
+    fireEvent.keyDown(comments, { key: "m", ctrlKey: true, altKey: true, composed: true });
+    expect(ui().getByRole("button", { name: "Comments" }).getAttribute("aria-keyshortcuts")).toBe("Meta+Alt+M Control+Alt+M");
+    fireEvent.click([...root().querySelectorAll<HTMLButtonElement>('button[aria-label="Back to settings"]')].find(button => !button.closest("[inert]"))!);
+    switchMode(document, "g");
+    expect(ui().getByRole("button", { name: "Start feedback mode" })).toBeTruthy();
+
+    navigate("/news");
+    expect(switchMode()).toBe(true);
+    expect(switchMode(screen.getByRole("textbox", { name: "Host search" }), "g")).toBe(true);
+    fireEvent.keyDown(document, { key: "g", ctrlKey: true, shiftKey: true, repeat: true });
+    expect(ui().getByRole("button", { name: "Start feedback mode" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "m", ctrlKey: true, altKey: true });
+    expect(ui().getByRole("heading", { name: "Comments" })).toBeTruthy();
+
+    switchMode(document, "g");
+    fireEvent.click(ui().getByRole("button", { name: "Settings" }));
+    expect(root().querySelector("[data-agentation-comments-panel]")?.getAttribute("aria-hidden")).toBe("true");
+    fireEvent.click([...root().querySelectorAll("button")].find(button => button.textContent?.trim() === "Keyboard shortcuts" && !button.closest("[inert]"))!);
+    fireEvent.click([...root().querySelectorAll("button")].find(button => button.textContent?.trim() === "Reset defaults")!);
+    expect(ui().getByRole("button", { name: "Exit" }).getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+F Control+Shift+F");
+    view.unmount();
+    render(<PageFeedbackToolbarCSS />);
+    expect(ui().getByRole("button", { name: "Start feedback mode" }).getAttribute("aria-keyshortcuts")).toBe("Meta+Shift+F Control+Shift+F");
+  });
+});
+
 describe("website feedback", () => {
   it("keeps numbers through SPA navigation, deletion and remount", async () => {
     const view = mount();

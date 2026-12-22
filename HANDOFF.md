@@ -9,7 +9,7 @@ Updated December 21, 2026, after the user's hands-on review.
 - Local baseline: `main` at `ef18901` after integrating seven upstream PRs and a React hydration compatibility fix.
 - Feature branch: `feature/website-wide-feedback`.
 - Feature implementation commit: `a4dd6c4`.
-- The [feature branch on the fork](https://github.com/ExploreInsight/agentnote/tree/feature/website-wide-feedback) contains the feature, responsive follow-up, and this handoff. The user authorized pushing this branch and wants to finish testing it before merging into `main`. Ask explicitly before merging into `main`, publishing, or deploying.
+- The [feature branch on the fork](https://github.com/ExploreInsight/agentnote/tree/feature/website-wide-feedback) contains the feature, responsive follow-up, AgentNote rebrand, and quick-switch settings. The user authorized pushing this branch and wants to finish testing it before merging into `main`. Ask explicitly before merging into `main`, publishing, or deploying.
 
 Read the root and package `AGENTS.md` instructions before further work. Use Trail in the repository root for architecture and code discovery. The dependency lockfiles are managed with pnpm 10. Use Node 22 for the existing test environment and native SQLite dependency.
 
@@ -81,19 +81,13 @@ Recorded walkthrough, screenshots and a real Copy all sample are available in th
 
 ## Remaining work and decisions
 
-### Next UX improvement — quick browsing and annotation switching
+### Implemented UX improvement — quick browsing and annotation switching
 
-During hands-on testing, the user confirmed that annotations are being collected across pages. The friction is the repeated need to exit annotation mode, navigate from the current page to another page (for example Home to Blog or News), and re-enter annotation mode to keep commenting. The user wants a faster workflow and control over shortcuts in Settings, potentially through a dedicated Keyboard shortcuts settings page. This is tomorrow's handoff item; discuss the interaction details with the user before implementing it.
-
-Proposed behavior to review:
-
-- Switch between browsing and annotation mode with a single keyboard shortcut. Normal website links and controls should work immediately in browsing mode, including while the comments panel is open.
-- Keep the website-wide comment collection, stable numbers, and draft feedback available when switching modes or moving between pages. Restore the expected annotation state when the user starts annotating the next page.
-- Provide a discoverable Keyboard shortcuts section in Settings with the current bindings, the ability to customize the relevant shortcuts, and a reset to the defaults. Consider conflicts with browser and host application shortcuts, typing in inputs, and accessibility.
-- Let users control the quick-switch behavior without having to repeatedly open Settings or manually close and reopen the toolbar. Confirm the desired behavior for marker visibility and the comments panel during browsing.
-- Test the complete Home → Blog/News → annotation flow, including keyboard toggling, normal page navigation, persisted shortcut preferences, and unchanged comment numbering and history.
-
-Existing controls to build on are `Cmd/Ctrl + Shift + F` for toggling feedback mode and `Cmd/Ctrl + Shift + L` for toggling the comments panel. The toolbar's keyboard handler, activation state, and settings panel are in `package/src/components/page-toolbar-css/`; keep the two modes and existing public integration callbacks compatible. No shortcut changes have been implemented during this handoff update.
+- `Cmd/Ctrl + Shift + F` switches between feedback mode and ordinary browsing. With the toolbar collapsed, markers hide and website controls work normally, while the website comments panel can remain open.
+- The two global shortcuts (feedback mode and comments panel) can be customized from Settings → Keyboard shortcuts, with duplicate detection, reset to defaults and browser-origin persistence. Typing in host applications and repeated keydown events are ignored.
+- New and edited annotation drafts are retained in session storage when switching to browsing mode and restored on returning to feedback mode for that route, without consuming a feedback number. A draft that cannot be stored keeps the editor open.
+- Regressions cover Home → News → Home browsing and stable numbers, draft creation/editing, custom bindings, duplicate detection, host typing, key repeats and reset.
+- Verification: 350 frontend tests, 58 MCP tests, both package builds, and TypeScript checks pass on Node 22. A real Chromium walkthrough on the local example confirmed Home → Blog → Home navigation, draft restoration, a persisted custom shortcut, and the settings panel within a 375 × 667 phone viewport.
 
 ### Other pending work
 

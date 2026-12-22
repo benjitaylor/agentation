@@ -1,6 +1,7 @@
 "use client";
 
 import { useLatestAction } from "../../hooks/use-latest-action";
+import { ariaShortcut, DEFAULT_SHORTCUT_BINDINGS, formatShortcut, loadShortcutBindings, shortcutFromEvent, shortcutTitle, type ShortcutBindings } from "../../utils/keyboard-shortcuts";
 import { mergeSessionFeedback } from "../../utils/merge-session-feedback";
 import { createPageEvents, createFrameProjector, viewportRect, parentFrame, captureFrameContext } from "../../utils/frame-dom";
 import { captureScrollContainer, createScrollProjector, revealInScrollContainer } from "../../utils/scroll-containers";
@@ -206,6 +207,47 @@ export type OutputDetailLevel =
 export type ReactComponentMode = "smart" | "filtered" | "all" | "off";
 type MarkerClickBehavior = "edit" | "delete";
 
+type PendingAnnotation = {
+  id: string;
+  x: number;
+  y: number;
+  clientY: number;
+  element: string;
+  elementPath: string;
+  selectedText?: string;
+  isSubmitted?: boolean;
+  boundingBox?: { x: number; y: number; width: number; height: number };
+  nearbyText?: string;
+  cssClasses?: string;
+  isMultiSelect?: boolean;
+  isFixed?: boolean;
+  fullPath?: string;
+  accessibility?: string;
+  computedStyles?: string;
+  computedStylesObj?: Record<string, string>;
+  nearbyElements?: string;
+  reactComponents?: string;
+  sourceFile?: string;
+  attributes?: Record<string, string>;
+  frame?: Annotation["frame"];
+  scrollContainer?: Annotation["scrollContainer"];
+  elementBoundingBoxes?: Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }>;
+  // Element references for modifier-click multi-select (for live position queries)
+  multiSelectElements?: HTMLElement[];
+  // Element reference for single-select (for live position queries)
+  targetElement?: HTMLElement;
+  draftText?: string;
+};
+
+type SuspendedDraft =
+  | { kind: "new"; selection: Omit<PendingAnnotation, "targetElement" | "multiSelectElements">; text: string }
+  | { kind: "edit"; id: string; text: string };
+
 export type ToolbarSettings = {
   outputDetail: OutputDetailLevel;
   autoClearAfterCopy: boolean;
@@ -215,6 +257,7 @@ export type ToolbarSettings = {
   markerClickBehavior: MarkerClickBehavior;
   webhookUrl: string;
   webhooksEnabled: boolean;
+  keyboardShortcuts: ShortcutBindings;
 };
 
 const DEFAULT_SETTINGS: ToolbarSettings = {
@@ -226,6 +269,7 @@ const DEFAULT_SETTINGS: ToolbarSettings = {
   markerClickBehavior: "edit",
   webhookUrl: "",
   webhooksEnabled: true,
+  keyboardShortcuts: DEFAULT_SHORTCUT_BINDINGS,
 };
 
 // Simple URL validation - checks for valid http(s) URL format
@@ -577,41 +621,8 @@ function PageFeedbackToolbarForRoute({
   const [markersExiting, setMarkersExiting] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [hoverPosition, setHoverPosition] = useState({ x: 0, y: 0 });
-  const [pendingAnnotation, setPendingAnnotation] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    clientY: number;
-    element: string;
-    elementPath: string;
-    selectedText?: string;
-    isSubmitted?: boolean;
-    boundingBox?: { x: number; y: number; width: number; height: number };
-    nearbyText?: string;
-    cssClasses?: string;
-    isMultiSelect?: boolean;
-    isFixed?: boolean;
-    fullPath?: string;
-    accessibility?: string;
-    computedStyles?: string;
-    computedStylesObj?: Record<string, string>;
-    nearbyElements?: string;
-    reactComponents?: string;
-    sourceFile?: string;
-    attributes?: Record<string, string>;
-    frame?: Annotation["frame"];
-    scrollContainer?: Annotation["scrollContainer"];
-    elementBoundingBoxes?: Array<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }>;
-    // Element references for modifier-click multi-select (for live position queries)
-    multiSelectElements?: HTMLElement[];
-    // Element reference for single-select (for live position queries)
-    targetElement?: HTMLElement;
-  } | null>(null);
+  const [pendingAnnotation, setPendingAnnotation] = useState<PendingAnnotation | null>(null);
+  const [editDraftText, setEditDraftText] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copyAction = useLatestAction();
   const sendAction = useLatestAction();
@@ -658,7 +669,7 @@ function PageFeedbackToolbarForRoute({
   const [mounted, setMounted] = useState(false);
   const [isFrozen, setIsFrozen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"main" | "automations">(
+  const [settingsPage, setSettingsPage] = useState<"main" | "automations" | "shortcuts">(
     "main",
   );
   const [tooltipsHidden, setTooltipsHidden] = useState(false);
@@ -781,7 +792,8 @@ function PageFeedbackToolbarForRoute({
       return {
         ...DEFAULT_SETTINGS,
         ...saved,
-      annotationColorId: COLOR_OPTIONS.find(c => c.id === saved.annotationColorId)
+        keyboardShortcuts: loadShortcutBindings(saved.keyboardShortcuts),
+        annotationColorId: COLOR_OPTIONS.find(c => c.id === saved.annotationColorId)
           ? saved.annotationColorId
           : DEFAULT_SETTINGS.annotationColorId,
       };
@@ -1658,8 +1670,38 @@ function PageFeedbackToolbarForRoute({
     }, 300);
   }, []);
 
+  const storeCurrentDraft = useCallback(() => {
+    let draft: SuspendedDraft | null = null;
+    if (pendingAnnotation && !pendingExiting && !pendingAnnotation.isSubmitted) {
+      const input = portalWrapperRef.current?.querySelector<HTMLTextAreaElement>(
+        "[data-annotation-popup]:not([data-annotation-card]) textarea",
+      );
+      if (input?.value.trim()) {
+        const { targetElement, multiSelectElements, ...selection } = pendingAnnotation;
+        draft = { kind: "new", selection, text: input.value };
+      }
+    } else if (editingAnnotation && !editExiting) {
+      const input = portalWrapperRef.current?.querySelector<HTMLTextAreaElement>(
+        "[data-annotation-card][data-annotation-popup] textarea",
+      );
+      if (input && input.value !== editingAnnotation.comment) {
+        draft = { kind: "edit", id: editingAnnotation.id, text: input.value };
+      }
+    }
+    if (!draft) return true;
+    try {
+      sessionStorage.setItem(`agentation-draft:${pathname}`, JSON.stringify(draft));
+      return true;
+    } catch {
+      // Stay in the editor if the browser cannot retain the draft.
+      (draft.kind === "new" ? popupRef : editPopupRef).current?.shake();
+      return false;
+    }
+  }, [pathname, pendingAnnotation, pendingExiting, editingAnnotation, editExiting]);
+
   // Deactivate toolbar — if in layout mode, animate out overlays independently
   const deactivate = useCallback(() => {
+    if (!storeCurrentDraft()) return;
     const root = launcherRef.current?.getRootNode() as ShadowRoot | undefined;
     focusLauncherOnCloseRef.current = !!root?.activeElement &&
       !!portalWrapperRef.current?.contains(root.activeElement);
@@ -1675,7 +1717,7 @@ function PageFeedbackToolbarForRoute({
       }, 300);
     }
     setIsActive(false);
-  }, [isDesignMode]);
+  }, [isDesignMode, storeCurrentDraft]);
 
   // Freeze animations (delegates to freeze-animations utility)
   const freezeAnimations = useCallback(() => {
@@ -1819,7 +1861,11 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     if (!isActive) {
       setPendingAnnotation(null);
+      setPendingExiting(false);
       setEditingAnnotation(null);
+      setEditExiting(false);
+      setEditDraftText(null);
+      setIsDrawMode(false);
       setEditingTargetElement(null);
       setEditingTargetElements([]);
       setHoverInfo(null);
@@ -1929,7 +1975,7 @@ function PageFeedbackToolbarForRoute({
   }, [isActive, pendingAnnotation, editingAnnotation, isDrawMode, isDesignMode, effectiveReactMode, attributeNames]);
 
   // Start editing an annotation (right-click or click on drawing stroke)
-  const startEditAnnotation = useCallback((annotation: Annotation, trigger?: HTMLButtonElement) => {
+  const startEditAnnotation = useCallback((annotation: Annotation, trigger?: HTMLButtonElement, initialDraft?: string) => {
     if (editingAnnotation && !editExiting) {
       editPopupRef.current?.shake();
       return;
@@ -1949,6 +1995,7 @@ function PageFeedbackToolbarForRoute({
     editingFromKeyboardRef.current = trigger?.matches(":focus-visible") ?? false;
     setRestoreEditPreview(false);
     setEditExiting(false);
+    setEditDraftText(initialDraft ?? null);
     setEditingAnnotation(annotation);
     setHoveredMarkerId(null);
     setHoveredTargetElement(null);
@@ -1995,6 +2042,26 @@ function PageFeedbackToolbarForRoute({
       setEditingTargetElements([]);
     }
   }, [pendingAnnotation, pendingExiting, editingAnnotation, editExiting]);
+
+  useEffect(() => {
+    if (!isActive || !mounted || pendingAnnotation || editingAnnotation) return;
+    try {
+      const storageKey = `agentation-draft:${pathname}`;
+      const saved = sessionStorage.getItem(storageKey);
+      if (!saved) return;
+      const draft = JSON.parse(saved) as SuspendedDraft;
+      sessionStorage.removeItem(storageKey);
+      if (draft.kind === "new" && draft.selection?.id && typeof draft.text === "string") {
+        setPendingExiting(false);
+        setPendingAnnotation({ ...draft.selection, draftText: draft.text });
+      } else if (draft.kind === "edit" && typeof draft.text === "string") {
+        const annotation = annotations.find(item => item.id === draft.id);
+        if (annotation) startEditAnnotation(annotation, undefined, draft.text);
+      }
+    } catch {
+      // A malformed or inaccessible draft should not prevent ordinary annotation.
+    }
+  }, [isActive, mounted, pathname, pendingAnnotation, editingAnnotation, annotations, startEditAnnotation]);
 
   // Handle click
   useEffect(() => {
@@ -2961,6 +3028,7 @@ function PageFeedbackToolbarForRoute({
   const finishEditExit = useCallback(() => {
     if (restoreEditPreview && editingAnnotation && !pendingAnnotation) setHoveredMarkerId(editingAnnotation.id);
     setEditingAnnotation(null);
+    setEditDraftText(null);
     setEditingTargetElement(null);
     setEditingTargetElements([]);
     setEditExiting(false);
@@ -3525,19 +3593,20 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     if (!enableKeyboardShortcuts) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.altKey) return;
+      if (e.defaultPrevented || e.isComposing) return;
       // Document listeners see the shadow host as target. Inspect the original
       // element so typing in web components never triggers toolbar shortcuts.
       const target = (e.composedPath()[0] || e.target) as HTMLElement;
+      if (target.nodeType === 1 && closestCrossingShadow(target, "[data-agentation-shortcut-recorder]")) return;
       const isTyping =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
         target.tagName === "SELECT" ||
         target.isContentEditable;
 
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.altKey) {
         if (target.nodeType === 1 && closestCrossingShadow(target, "[data-agentation-comments-panel]")) return;
-        if (showComments && !pendingAnnotation && !editingAnnotation) {
+        if (showComments && !showSettings && !pendingAnnotation && !editingAnnotation) {
           e.preventDefault();
           toggleComments(false);
           (isActive ? commentsButtonRef.current : launcherRef.current)?.focus();
@@ -3581,31 +3650,33 @@ function PageFeedbackToolbarForRoute({
         }
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "l" && !isTyping && !e.repeat) {
-        e.preventDefault();
-        toggleComments(!showComments);
-        setShowSettings(false);
-        return;
-      }
-
-      // Cmd+Shift+F / Ctrl+Shift+F to toggle feedback mode
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "f" || e.key === "F")) {
-        e.preventDefault();
-        hideTooltipsUntilMouseLeave();
-        if (isActive) {
-          deactivate();
-        } else {
-          launcherRef.current?.blur();
-          focusControlsOnOpenRef.current = true;
-          setIsActive(true);
+      if (!e.repeat) {
+        const binding = shortcutFromEvent(e);
+        if (!isTyping && binding === settings.keyboardShortcuts.comments) {
+          e.preventDefault();
+          toggleComments(showSettings || !showComments);
+          setShowSettings(false);
+          return;
         }
-        return;
+        const isNoteEditor = target.nodeType === 1 && !!closestCrossingShadow(target, "[data-annotation-popup]");
+        if ((!isTyping || isNoteEditor) && binding === settings.keyboardShortcuts.feedback) {
+          e.preventDefault();
+          hideTooltipsUntilMouseLeave();
+          if (isActive) {
+            deactivate();
+          } else {
+            launcherRef.current?.blur();
+            focusControlsOnOpenRef.current = true;
+            setIsActive(true);
+          }
+          return;
+        }
       }
 
       // Single-key shortcuts belong to the expanded toolbar. Skip them when
       // it is collapsed (the host page owns the keyboard then), when typing,
       // or when modifier keys are held.
-      if (!isActive || isTyping || e.metaKey || e.ctrlKey) return;
+      if (!isActive || isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.repeat) return;
 
@@ -3674,10 +3745,23 @@ function PageFeedbackToolbarForRoute({
     };
 
     const capture = !!portalContainer;
+    const handleEditorShortcut = (event: KeyboardEvent) => {
+      const target = (event.composedPath()[0] || event.target) as HTMLElement;
+      if (target.nodeType === 1 && closestCrossingShadow(target, "[data-annotation-popup]") &&
+          shortcutFromEvent(event) === settings.keyboardShortcuts.feedback) {
+        handleKeyDown(event);
+      }
+    };
     pageEvents.addEventListener("keydown", handleKeyDown, capture);
-    return () => pageEvents.removeEventListener("keydown", handleKeyDown, capture);
+    // Annotation editors stop keydown bubbling. Capture only their quick-switch binding.
+    if (!capture) pageEvents.addEventListener("keydown", handleEditorShortcut, true);
+    return () => {
+      pageEvents.removeEventListener("keydown", handleKeyDown, capture);
+      if (!capture) pageEvents.removeEventListener("keydown", handleEditorShortcut, true);
+    };
   }, [
     enableKeyboardShortcuts,
+    settings.keyboardShortcuts,
     portalContainer,
     editingAnnotation,
     isActive,
@@ -3914,7 +3998,9 @@ function PageFeedbackToolbarForRoute({
               pathname={pathname}
               isDarkMode={isDarkMode}
               enableKeyboardShortcuts={enableKeyboardShortcuts}
+              keyboardShortcut={formatShortcut(settings.keyboardShortcuts.comments)}
               style={commentsPanelStyle}
+              hidden={showSettings}
               onClose={() => { toggleComments(false); (isActive ? commentsButtonRef.current : launcherRef.current)?.focus(); }}
               onCopyAll={() => copyComments()}
               onCopyPage={copyComments}
@@ -4044,14 +4130,14 @@ function PageFeedbackToolbarForRoute({
                 <div className={styles.buttonWrapper}>
                   <button ref={commentsButtonRef} type="button"
                     className={styles.controlButton} data-active={showComments}
-                    aria-label="Comments" aria-expanded={showComments}
-                    aria-keyshortcuts={enableKeyboardShortcuts ? "Meta+Shift+L Control+Shift+L" : undefined}
+                    aria-label="Comments" aria-expanded={showComments && !showSettings}
+                    aria-keyshortcuts={enableKeyboardShortcuts ? ariaShortcut(settings.keyboardShortcuts.comments) : undefined}
                     tabIndex={controlTabIndex}
-                    onClick={() => { toggleComments(!showComments); setShowSettings(false); hideTooltipsUntilMouseLeave(); }}>
+                    onClick={() => { toggleComments(showSettings || !showComments); setShowSettings(false); hideTooltipsUntilMouseLeave(); }}>
                     <IconChatEllipsis size={24} />
                     {websiteCount > 0 && <span className={styles.commentsBadge} aria-hidden="true">{websiteCount}</span>}
                   </button>
-                  <span className={styles.buttonTooltip}>Comments ({websiteCount})</span>
+                  <span className={styles.buttonTooltip}>Comments ({websiteCount}){enableKeyboardShortcuts && <span className={styles.shortcut}>{formatShortcut(settings.keyboardShortcuts.comments)}</span>}</span>
                 </div>
                 <div className={styles.buttonWrapper}>
                   <button
@@ -4185,8 +4271,8 @@ function PageFeedbackToolbarForRoute({
                   className={`${styles.toggleContent} ${isActive ? styles.expandedToggle : ""}`}
                   aria-label={isActive ? "Exit" : "Start feedback mode"}
                   aria-expanded={isActive}
-                  aria-keyshortcuts={enableKeyboardShortcuts ? "Meta+Shift+F Control+Shift+F" : undefined}
-                  title={isActive ? undefined : enableKeyboardShortcuts ? "Start feedback mode (⌘⇧F / Ctrl+Shift+F)" : "Start feedback mode"}
+                  aria-keyshortcuts={enableKeyboardShortcuts ? ariaShortcut(settings.keyboardShortcuts.feedback) : undefined}
+                  title={enableKeyboardShortcuts ? `${isActive ? "Browse normally" : "Start feedback mode"} (${shortcutTitle(settings.keyboardShortcuts.feedback)})` : isActive ? "Browse normally" : "Start feedback mode"}
                   onClick={(e) => {
                     if (justFinishedToolbarDragRef.current) {
                       justFinishedToolbarDragRef.current = false;
@@ -4355,6 +4441,7 @@ function PageFeedbackToolbarForRoute({
                 isOpen={isActive && showSettings}
                 toolbarNearBottom={!!toolbarPosition && toolbarPosition.y < 230}
                 settingsPage={settingsPage}
+                enableKeyboardShortcuts={enableKeyboardShortcuts}
                 onSettingsPageChange={setSettingsPage}
                 onHideToolbar={hideToolbarTemporarily}
               />
@@ -4846,6 +4933,7 @@ function PageFeedbackToolbarForRoute({
                         <AnnotationPopupCSS
                           key={pendingAnnotation.id}
                           ref={popupRef}
+                          initialValue={pendingAnnotation.draftText}
                           element={pendingAnnotation.element}
                           selectedText={pendingAnnotation.selectedText}
                           allowEmpty={typeof copyFormat === "object" && !!pendingAnnotation.attributes?.[copyFormat.attribute]}
@@ -4996,6 +5084,7 @@ function PageFeedbackToolbarForRoute({
             </div>
           )}
           <AnnotationCard
+            key={editDraftText === null ? "annotation-card" : "resumed-card"}
             ref={editPopupRef}
             annotation={cardAnnotation ? projectAnnotation(cardAnnotation) ?? editingAnnotation : null}
             editing={!!editingAnnotation}
@@ -5012,7 +5101,7 @@ function PageFeedbackToolbarForRoute({
                 ? () => onOpenSource(cardAnnotation.sourceFile!) : undefined,
               computedStyles: parseComputedStylesString(cardAnnotation.computedStyles),
               placeholder: "Edit your feedback...",
-              initialValue: cardAnnotation.comment,
+              initialValue: editingAnnotation && editDraftText !== null ? editDraftText : cardAnnotation.comment,
               submitLabel: "Save",
               onSubmit: updateAnnotation,
               onCancel: cancelEditAnnotation,

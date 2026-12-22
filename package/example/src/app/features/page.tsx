@@ -102,12 +102,18 @@ export default function FeaturesPage() {
 
       <section>
         <h2 id="keyboard-shortcuts">Keyboard shortcuts</h2>
+        <p>Switch to browsing mode to use the website normally while keeping your comments panel open. Return to feedback mode when you want to annotate again. A draft note resumes when you return to its page.</p>
+        <p>Customize the feedback mode and comments panel shortcuts under Settings → Keyboard shortcuts. The table shows the defaults.</p>
         <ReferenceTable label="Keyboard shortcuts">
             <thead><tr><th scope="col">Key</th><th scope="col">Action</th></tr></thead>
           <tbody>
             <tr>
               <td><code>Cmd+Shift+F</code> / <code>Ctrl+Shift+F</code></td>
-              <td>Toggle feedback mode</td>
+              <td>Switch browsing / feedback mode</td>
+            </tr>
+            <tr>
+              <td><code>Cmd+Shift+L</code> / <code>Ctrl+Shift+L</code></td>
+              <td>Toggle website comments panel</td>
             </tr>
             <tr>
               <td><code>Esc</code></td>
@@ -144,7 +150,7 @@ export default function FeaturesPage() {
           </tbody>
         </ReferenceTable>
         <DocNote>
-          Single-key shortcuts work while the toolbar is open, and all shortcuts are disabled when typing in an input field. Cmd+Shift+F and Esc also work while it is closed.
+          Single-key shortcuts work while the toolbar is open. The two customizable shortcuts work in browsing mode too. Host input fields retain normal keyboard behavior, and the mode shortcut also works while composing a note.
         </DocNote>
       </section>
 

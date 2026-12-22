@@ -8,6 +8,8 @@ type CommentsPanelProps = {
   isDarkMode: boolean;
   style?: CSSProperties;
   enableKeyboardShortcuts?: boolean;
+  keyboardShortcut: string;
+  hidden?: boolean;
   onClose: () => void;
   onCopyAll: () => void | boolean | Promise<boolean>;
   onCopyPage: (path: string) => void | boolean | Promise<boolean>;
@@ -17,7 +19,7 @@ type CommentsPanelProps = {
 };
 
 export function CommentsPanel({
-  groups, pathname, isDarkMode, style, enableKeyboardShortcuts = true,
+  groups, pathname, isDarkMode, style, enableKeyboardShortcuts = true, keyboardShortcut, hidden = false,
   onClose, onCopyAll, onCopyPage, onNavigate, onEdit, onDelete,
 }: CommentsPanelProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -57,8 +59,9 @@ export function CommentsPanel({
   return (
     <section
       className={`${styles.panel} ${isDarkMode ? "" : styles.light}`}
-      style={style}
+      style={hidden ? { ...style, display: "none" } : style}
       aria-label="Comments"
+      aria-hidden={hidden}
       data-agentation-comments-panel
       data-feedback-toolbar
       onKeyDown={event => {
@@ -135,7 +138,7 @@ export function CommentsPanel({
       </div>
       <footer className={styles.footer}>
         <span>Click a comment to locate its marker</span>
-        {enableKeyboardShortcuts && <kbd>⌘/Ctrl ⇧ L</kbd>}
+        {enableKeyboardShortcuts && <kbd>{keyboardShortcut}</kbd>}
       </footer>
     </section>
   );

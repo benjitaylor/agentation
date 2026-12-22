@@ -85,6 +85,14 @@ browser: create a test annotation and ask your agent to read
 | `onOpenSource` | `(sourceFile: string) => void` | - | Show Open in editor when source metadata is available |
 | `portalContainer` | `HTMLElement \| ShadowRoot \| null` | `document.body` | Place AgentNote inside a host modal or popover's focus boundary |
 
+### Quick browsing and shortcuts
+
+Press `Cmd/Ctrl + Shift + F` to switch between feedback mode and normal browsing. The website's links and controls work while you browse, and the comments panel can stay open. Press the shortcut again to annotate the current page. Saved feedback retains its original number.
+
+Use `Cmd/Ctrl + Shift + L` to open or close the comments panel. Change either binding under Settings → Keyboard shortcuts, or select Reset defaults. Assign a unique Cmd/Ctrl + Shift or Alt + letter combination. Some browsers reserve their own shortcuts.
+
+If you switch to browsing while writing or editing an annotation, the draft is retained in the current browser tab and reopens when you return to that page in feedback mode.
+
 ### App identity, selectors and copying
 
 ```tsx
