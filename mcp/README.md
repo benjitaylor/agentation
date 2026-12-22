@@ -1,16 +1,10 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/benjitaylor/agentation/main/mcp/logo-dark.svg">
-  <img src="https://raw.githubusercontent.com/benjitaylor/agentation/main/mcp/logo.svg" alt="Agentation MCP" width="240">
-</picture>
+# AgentNote MCP
 
-<br>
+Derived from [Agentation](https://github.com/benjitaylor/agentation). See the included license.
 
-[![npm version](https://img.shields.io/npm/v/agentation-mcp)](https://www.npmjs.com/package/agentation-mcp)
-[![downloads](https://img.shields.io/npm/dm/agentation-mcp)](https://www.npmjs.com/package/agentation-mcp)
+**AgentNote** is an agent-agnostic visual feedback tool. Click elements on your page, add notes, and copy structured output that helps AI coding agents find the exact code you're referring to.
 
-**[Agentation](https://agentation.com)** is an agent-agnostic visual feedback tool. Click elements on your page, add notes, and copy structured output that helps AI coding agents find the exact code you're referring to.
-
-The MCP (Model Context Protocol) server connects Agentation to Claude Code, Codex, Gemini CLI, Grok Build, and other compatible agents, so they can receive and respond to your annotations directly.
+The MCP (Model Context Protocol) server connects AgentNote to Claude Code, Codex, Gemini CLI, Grok Build, and other compatible agents, so they can receive and respond to your annotations directly.
 
 ## Runtime requirement
 
@@ -20,34 +14,35 @@ The previous MCP release advertised Node.js 18, but its SQLite dependency alread
 
 ## Installation
 
+Build the local packages from the repository root with Node.js 22 and pnpm 10.
+
 ```bash
-npm install agentation-mcp
-# or
-pnpm add agentation-mcp
+pnpm pack:local
+npm install -g "$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz"
 ```
+
+The global install makes the CLI available across projects. The scoped package
+is distributed locally as a tarball.
 
 ## Quick Start
 
 ### 1. Add to your agent
 
-The fastest way to configure Agentation across any supported agent:
-
 ```bash
-npx add-mcp "npx -y agentation-mcp server"
+agentnote-mcp init
 ```
 
-Uses [add-mcp](https://github.com/neondatabase/add-mcp) to detect supported installed clients. The [setup guide](https://agentation.com/install#agent-integration) also includes direct commands for Claude Code, Codex, Gemini CLI, and Grok Build.
-
-Or for Claude Code specifically:
+The setup wizard registers the installed CLI with Claude Code. For other MCP
+clients, configure the `agentnote` server to run `agentnote-mcp` with the
+argument `server`. You can also register it manually with Claude Code.
 
 ```bash
-claude mcp add agentation -- npx -y agentation-mcp server
+claude mcp add agentnote -- agentnote-mcp server
 ```
-
 
 ### 2. Start your agent
 
-Restart the agent after registering the server. It launches Agentation as a
+Restart the agent after registering the server. It launches AgentNote as a
 local stdio MCP process; keep that agent session running while annotating.
 The server provides both:
 - **HTTP server** (port 4747) - receives annotations from the browser toolbar
@@ -56,7 +51,7 @@ The server provides both:
 ### 3. Connect the browser toolbar
 
 ```tsx
-<Agentation endpoint="http://localhost:4747" />
+<AgentNote endpoint="http://localhost:4747" />
 ```
 
 Use the same server URL as the agent, including a custom port if configured.
@@ -65,9 +60,9 @@ Without `endpoint`, the toolbar saves feedback locally for manual copying.
 ### 4. Verify browser-to-agent delivery
 
 ```bash
-npx agentation-mcp doctor
+agentnote-mcp doctor
 # Custom server:
-npx agentation-mcp doctor --http-url http://localhost:4747
+agentnote-mcp doctor --http-url http://localhost:4747
 ```
 
 Doctor checks services, not browser delivery. Add one test annotation in the app,
@@ -78,10 +73,10 @@ clients point to the same server.
 ## CLI Commands
 
 ```bash
-agentation-mcp init                    # Setup wizard (registers via claude mcp add)
-agentation-mcp server [options]        # Start the annotation server
-agentation-mcp doctor                  # Check your setup
-agentation-mcp help                    # Show help
+agentnote-mcp init                    # Setup wizard (registers via claude mcp add)
+agentnote-mcp server [options]        # Start the annotation server
+agentnote-mcp doctor                  # Check your setup
+agentnote-mcp help                    # Show help
 ```
 
 ### Server Options
@@ -180,7 +175,7 @@ export AGENTATION_WEBHOOKS=https://server1.com/hook,https://server2.com/hook
 ## Programmatic Usage
 
 ```typescript
-import { startHttpServer, startMcpServer } from 'agentation-mcp';
+import { startHttpServer, startMcpServer } from '@exploreinsight/agentnote-mcp';
 
 // Start HTTP server on port 4747
 startHttpServer(4747);
@@ -194,7 +189,7 @@ await startMcpServer('http://localhost:4747');
 By default, data is persisted to SQLite at `~/.agentation/store.db`. To use in-memory storage:
 
 ```bash
-AGENTATION_STORE=memory agentation-mcp server
+AGENTATION_STORE=memory agentnote-mcp server
 ```
 
 ## Network access
@@ -206,7 +201,7 @@ DNS-rebinding pages get HTTP 403. To serve other machines deliberately, bind a
 specific interface with `--host` or `AGENTATION_HOST`:
 
 ```sh
-agentation-mcp server --host 0.0.0.0
+agentnote-mcp server --host 0.0.0.0
 ```
 
 The bundled stdio tools follow that address automatically unless `--http-url`
@@ -222,10 +217,10 @@ bridge, the connection is not loopback and the page origin is public. Allow
 both explicitly:
 
 ```sh
-AGENTATION_CORS_ORIGINS='https://your-forwarded-app-origin' agentation-mcp server --host 0.0.0.0
+AGENTATION_CORS_ORIGINS='https://your-forwarded-app-origin' agentnote-mcp server --host 0.0.0.0
 ```
 
-`agentation-mcp doctor` reports the address it can reach the server on.
+`agentnote-mcp doctor` reports the address it can reach the server on.
 
 ## Browser origins
 
@@ -235,7 +230,7 @@ transport and cloud proxy routes. A disallowed Origin receives HTTP 403 before
 the request can change data or be forwarded.
 
 ```sh
-AGENTATION_CORS_ORIGINS='http://localhost:3000,https://preview.example.com' agentation-mcp server
+AGENTATION_CORS_ORIGINS='http://localhost:3000,https://preview.example.com' agentnote-mcp server
 ```
 
 Use exact HTTP(S) origins, including the port when present. Paths, credentials,
@@ -257,7 +252,7 @@ Action responses do not wait for delivery to complete.
 
 Network failures, request timeouts, HTTP 429 and 5xx responses are retried.
 Other unsuccessful responses stop immediately. Each retry sends the same JSON
-body and `X-Agentation-Delivery-Id` header. Receivers should use that ID to avoid
+body and `X-AgentNote-Delivery-Id` header. Receivers should use that ID to avoid
 processing a delivery twice: a timeout can occur after the receiver accepted it.
 
 | Variable | Default | Meaning |
@@ -304,3 +299,7 @@ requests and cancel outstanding webhook deliveries.
 ## License
 
 PolyForm Shield 1.0.0
+
+## Compatibility
+
+AgentNote retains the upstream `AGENTATION_*` environment variables, `agentation_*` MCP tool names, webhook headers and `~/.agentation/store.db` location so existing integrations and saved annotations continue to work.

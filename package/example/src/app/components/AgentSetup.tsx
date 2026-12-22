@@ -5,11 +5,11 @@ import { CodeBlock } from "./CodeBlock";
 import { Select } from "./Select";
 
 const clients = [
-  { name: "Claude Code", command: "claude mcp add agentation -- npx -y agentation-mcp server", docs: "https://code.claude.com/docs/en/mcp" },
-  { name: "Codex", command: "codex mcp add agentation -- npx -y agentation-mcp server", docs: "https://developers.openai.com/codex/mcp/" },
-  { name: "Gemini CLI", command: "gemini mcp add agentation npx -- -y agentation-mcp server", docs: "https://geminicli.com/docs/tools/mcp-server/" },
-  { name: "Grok Build", command: "grok mcp add agentation -- npx -y agentation-mcp server", docs: "https://docs.x.ai/build/features/mcp-servers" },
-  { name: "Other MCP clients", command: 'npx -y agentation-mcp server', docs: null },
+  { name: "Claude Code", command: "claude mcp add agentnote -- npx -y \"$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz\" server", docs: "https://code.claude.com/docs/en/mcp" },
+  { name: "Codex", command: "codex mcp add agentnote -- npx -y \"$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz\" server", docs: "https://developers.openai.com/codex/mcp/" },
+  { name: "Gemini CLI", command: "gemini mcp add agentnote npx -- -y \"$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz\" server", docs: "https://geminicli.com/docs/tools/mcp-server/" },
+  { name: "Grok Build", command: "grok mcp add agentnote -- npx -y \"$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz\" server", docs: "https://docs.x.ai/build/features/mcp-servers" },
+  { name: "Other MCP clients", command: 'npx -y \"$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz\" server', docs: null },
 ];
 
 export function AgentSetup() {
@@ -24,7 +24,7 @@ export function AgentSetup() {
         <Select id={id} value={selected} onValueChange={setSelected} options={clients.map(({ name }) => name)} />
       </div>
       {selected === "Other MCP clients" ? (
-        <p className="docs-caption">Add a local stdio MCP server named <code>agentation</code> with this command.</p>
+        <p className="docs-caption">Add a local stdio MCP server named <code>agentnote</code> with this command.</p>
       ) : (
         <p className="docs-caption">Run this in your terminal with {client.name} installed.</p>
       )}

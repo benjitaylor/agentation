@@ -1,13 +1,13 @@
-# Agentation
+# AgentNote
 
 Monorepo containing:
 
 1. **npm package** (`package/`) - See `package/AGENTS.md`
 2. **Website/docs** (`package/example/`) - See `package/example/AGENTS.md`
-3. **MCP server** (`mcp/`, published as `agentation-mcp`)
+3. **MCP server** (`mcp/`, packaged as `@exploreinsight/agentnote-mcp`)
 4. **Agent skills** (`skills/`)
 
-## What is Agentation?
+## What is AgentNote?
 
 A floating toolbar for annotating web pages and collecting structured feedback for AI coding agents.
 
@@ -17,12 +17,13 @@ A floating toolbar for annotating web pages and collecting structured feedback f
 pnpm install    # Install all workspace dependencies
 pnpm dev        # Run both package watch + website dev server
 pnpm build      # Build package only
+pnpm pack:local # Build both packages and create local install archives
 ```
 
 ## Important
 
-The npm package is public. Changes to `package/src/` affect all users.
-Website changes (`package/example/`) only affect agentation.com.
+The personal fork uses local package archives. Changes to `package/src/` affect all projects that install the updated archive.
+Website changes (`package/example/`) affect the local example site.
 
 ## PR/Issue Approach
 

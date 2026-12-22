@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { Agentation } from "../src";
+import { AgentNote } from "../src";
 
 const shell = new URLSearchParams(location.search).has("shell");
 document.documentElement.classList.toggle("shell", shell);
@@ -74,7 +74,7 @@ function Playground() {
 
       <div className="spacer">Spacer so the document (or main) scrolls too</div>
 
-      <Agentation />
+      <AgentNote />
     </main>
   );
 }

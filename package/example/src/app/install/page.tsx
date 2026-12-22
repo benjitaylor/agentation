@@ -4,27 +4,22 @@ import { DocAside, DocHeader, DocNote } from "../components/Documentation";
 
 import { Footer } from "../Footer";
 import { CodeBlock } from "../components/CodeBlock";
-import { CopyButton } from "../components/CopyButton";
 import { AgentSetup } from "../components/AgentSetup";
-import { Callout } from "../components/Callout";
 
 export default function InstallPage() {
   return (
     <>
       <article className="article">
-        <DocHeader title="Installation" description="Get started with Agentation in your project" />
+        <DocHeader title="Installation" description="Get started with AgentNote in your project" />
 
         <p>Start with the React component and copy feedback into any agent. Add MCP when you want your agent to read annotations and respond directly.</p>
 
         <section>
           <h2>Install the package</h2>
-          <CodeBlock code="npm install agentation -D" language="bash" copyable />
-          <DocNote>
-            Or use{" "}
-            <CopyButton text="yarn add agentation --dev" className="docs-copy-inline" label="Copy yarn install command">yarn</CopyButton>,{" "}
-            <CopyButton text="pnpm add agentation -D" className="docs-copy-inline" label="Copy pnpm install command">pnpm</CopyButton>, or{" "}
-            <CopyButton text="bun add agentation -d" className="docs-copy-inline" label="Copy bun install command">bun</CopyButton>.
-          </DocNote>
+          <p>From the AgentNote repository, build the local packages first.</p>
+          <CodeBlock code="pnpm pack:local" language="bash" copyable />
+          <p>Then run this in your app directory.</p>
+          <CodeBlock code={'pnpm add -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"'} language="bash" copyable />
         </section>
 
         <section>
@@ -35,13 +30,13 @@ export default function InstallPage() {
             development.
           </p>
           <CodeBlock
-            code={`import { Agentation } from "agentation";
+            code={`import { AgentNote } from "@exploreinsight/agentnote";
 
 function App() {
   return (
     <>
       <YourApp />
-      {process.env.NODE_ENV === "development" && <Agentation />}
+      {process.env.NODE_ENV === "development" && <AgentNote />}
     </>
   );
 }`}
@@ -60,7 +55,7 @@ function App() {
           <p>
             Check that everything is configured correctly:
           </p>
-          <CodeBlock code="npx agentation-mcp doctor" language="bash" copyable />
+          <CodeBlock code={'npx -y "$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz" doctor'} language="bash" copyable />
           <DocNote>
             The server runs on port 4747 by default. Use <code>--port 8080</code> to change it.
           </DocNote>
@@ -69,7 +64,7 @@ function App() {
           <p>
             Point the React component to your server:
           </p>
-          <CodeBlock code={`<Agentation endpoint="http://localhost:4747" />`} language="tsx" />
+          <CodeBlock code={`<AgentNote endpoint="http://localhost:4747" />`} language="tsx" />
           <DocNote>
             Annotations are stored locally and synced to the server when connected. Registering the server with your agent does not set this endpoint for you. Add a note in the browser, then ask your agent to list pending feedback to check the complete connection.
           </DocNote>
@@ -81,7 +76,7 @@ function App() {
             <li><strong>Server authority</strong>: Agent changes (resolve, dismiss) take precedence on rejoin</li>
           </ul>
 
-          <Callout><p>Using Claude Code? The optional <code>/agentation</code> skill can set up the React component for you. Install it with <code>npx skills add benjitaylor/agentation</code>, then run <code>/agentation</code> in Claude Code.</p></Callout>
+
         </section>
 
         <DocAside title="Requirements">
@@ -110,7 +105,7 @@ function App() {
 
         <DocAside title="Security notes">
           <p>
-            Agentation runs in your browser and reads DOM content to generate
+            AgentNote runs in your browser and reads DOM content to generate
             feedback. By default, it does <strong>not</strong> send data anywhere &mdash;
             everything stays local until you manually copy and paste.
           </p>

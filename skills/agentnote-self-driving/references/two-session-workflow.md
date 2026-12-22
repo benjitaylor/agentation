@@ -4,7 +4,7 @@ Full autonomous design review: one agent critiques, another fixes.
 
 ## Prerequisites
 
-- Agentation toolbar installed with an `endpoint` pointing to the same HTTP server as the agent
+- AgentNote toolbar installed with an `endpoint` pointing to the same HTTP server as the agent
 - MCP server running and connected (toolbar shows "MCP Connected")
 - `agent-browser` skill installed
 
@@ -14,7 +14,7 @@ Full autonomous design review: one agent critiques, another fixes.
 
 ```bash
 claude
-> /agentation-self-driving
+> /agentnote-self-driving
 ```
 
 This session opens the headed browser, scans the page, and adds design annotations. The user watches the browser as the agent navigates and critiques.
@@ -23,7 +23,7 @@ This session opens the headed browser, scans the page, and adds design annotatio
 
 ```bash
 claude
-> Watch the intended Agentation session and address incoming feedback until I say stop.
+> Watch the intended AgentNote session and address incoming feedback until I say stop.
 ```
 
 This session blocks on `agentation_watch_annotations`, receives each annotation as it's created by Terminal 1, and edits the codebase to address the feedback.

@@ -1,31 +1,29 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/benjitaylor/agentation/main/package/logo-dark.svg">
-  <img src="https://raw.githubusercontent.com/benjitaylor/agentation/main/package/logo.svg" alt="Agentation" width="180">
-</picture>
+# AgentNote
 
-<br>
+Derived from [Agentation](https://github.com/benjitaylor/agentation). See the included license.
 
-[![npm version](https://img.shields.io/npm/v/agentation)](https://www.npmjs.com/package/agentation)
-[![downloads](https://img.shields.io/npm/dm/agentation)](https://www.npmjs.com/package/agentation)
-
-**[Agentation](https://agentation.com)** is an agent-agnostic visual feedback tool. Click elements on your page, add notes, and copy structured output that helps AI coding agents find the exact code you're referring to.
+**AgentNote** is an agent-agnostic visual feedback tool. Click elements on your page, add notes, and copy structured output that helps AI coding agents find the exact code you're referring to.
 
 ## Install
 
 ```bash
-npm install agentation -D
+pnpm add -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"
 ```
+
+Run `pnpm pack:local` from the AgentNote repository first. The command creates
+local package archives for installation in any project. Install from your
+project directory using the command above.
 
 ## Usage
 
 ```tsx
-import { Agentation } from 'agentation';
+import { AgentNote } from '@exploreinsight/agentnote';
 
 function App() {
   return (
     <>
       <YourApp />
-      <Agentation />
+      <AgentNote />
     </>
   );
 }
@@ -35,18 +33,20 @@ The toolbar appears in the bottom-right corner. Click to activate, then click an
 
 ## Connect to your agent
 
-`<Agentation />` works locally for copying feedback. To sync annotations to an
+`<AgentNote />` works locally for copying feedback. To sync annotations to an
 MCP server, provide its HTTP URL explicitly:
 
 ```tsx
-<Agentation endpoint="http://localhost:4747" />
+<AgentNote endpoint="http://localhost:4747" />
 ```
 
-Configure your coding agent to run `npx -y agentation-mcp server`. Use the same
+Configure your coding agent to run the locally installed MCP server. Install its
+archive with `npm install -g "$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz"`,
+then run `agentnote-mcp server`. Use the same
 server and port in both places. A healthy MCP server alone does not connect the
 browser: create a test annotation and ask your agent to read
 `agentation_get_all_pending`, confirming the exact comment and page. See the
-[MCP setup guide](https://agentation.com/mcp) for the complete flow.
+[MCP setup guide](https://github.com/ExploreInsight/agentnote/tree/feature/website-wide-feedback/mcp) for the complete flow.
 
 ## Features
 
@@ -83,12 +83,12 @@ browser: create a test annotation and ask your agent to read
 | `identifyingAttributes` | `readonly string[]` | See below | Attributes captured from the selected element for identification |
 | `copyFormat` | `"markdown"`, `"source"`, `"classes"`, or attribute option | `"markdown"` | Choose the Copy output; Send still receives structured markdown and annotations |
 | `onOpenSource` | `(sourceFile: string) => void` | - | Show Open in editor when source metadata is available |
-| `portalContainer` | `HTMLElement \| ShadowRoot \| null` | `document.body` | Place Agentation inside a host modal or popover's focus boundary |
+| `portalContainer` | `HTMLElement \| ShadowRoot \| null` | `document.body` | Place AgentNote inside a host modal or popover's focus boundary |
 
 ### App identity, selectors and copying
 
 ```tsx
-<Agentation
+<AgentNote
   appName="Checkout preview"
   enableKeyboardShortcuts={false}
   identifyingAttributes={["data-testid", "data-qa"]}
@@ -113,7 +113,7 @@ only, including the `onCopy` callback.
 how to open it, for example by calling its existing editor integration:
 
 ```tsx
-<Agentation onOpenSource={(sourceFile) => openInEditor(sourceFile)} />
+<AgentNote onOpenSource={(sourceFile) => openInEditor(sourceFile)} />
 ```
 
 The action is hidden when no trustworthy source location is available. React
@@ -122,18 +122,18 @@ development metadata is best effort and may be unavailable in production builds.
 ### Host modals and popovers
 
 Pass the active overlay's content element, using a callback ref so changes
-rerender Agentation:
+rerender AgentNote:
 
 ```tsx
 const [feedbackContainer, setFeedbackContainer] = useState<HTMLElement | null>(null);
 
 <Dialog.Popup ref={setFeedbackContainer}>{/* dialog content */}</Dialog.Popup>
-<Agentation portalContainer={feedbackContainer} />
+<AgentNote portalContainer={feedbackContainer} />
 ```
 
-The container must belong to the same document as Agentation. Switching it
+The container must belong to the same document as AgentNote. Switching it
 moves the existing portal and preserves the feedback draft. On browsers with
-the native Popover API, Agentation uses a manual top-layer surface while keeping
+the native Popover API, AgentNote uses a manual top-layer surface while keeping
 its DOM inside the host focus boundary. This also avoids clipping by a
 transformed modal. Older browsers fall back to an ordinary portal and may still
 be affected by the host's overflow or transforms. Modal libraries that explicitly
@@ -146,7 +146,7 @@ axis-aligned scaling, child scrolling and frame navigation/removal. Saved single
 element markers track their child document and hide while outside its viewport
 or while the frame shows another URL. Frame context is preserved through MCP.
 
-Cross-origin frames remain a browser security boundary: Agentation can select
+Cross-origin frames remain a browser security boundary: AgentNote can select
 the frame element, but cannot inspect its contents. Rotated/skewed frames and
 moving multi-element groups across frame boundaries are not supported by this
 coordinate model. Group geometry remains a snapshot.
@@ -156,10 +156,10 @@ coordinate model. Group geometry remains a snapshot.
 For an app whose routes live in the URL fragment, enable hash location tracking:
 
 ```tsx
-<Agentation useHashLocation endpoint="http://localhost:4747" />
+<AgentNote useHashLocation endpoint="http://localhost:4747" />
 ```
 
-Hash changes and browser Back/Forward update automatically. If your router calls `history.pushState` or `history.replaceState` without emitting a navigation event, render Agentation from a component that subscribes to that router's location so it rerenders on navigation. This option does not patch the browser's history methods.
+Hash changes and browser Back/Forward update automatically. If your router calls `history.pushState` or `history.replaceState` without emitting a navigation event, render AgentNote from a component that subscribes to that router's location so it rerenders on navigation. This option does not patch the browser's history methods.
 
 `/app#/inbox` and `/app#/settings` keep separate notes, layout state and default
 MCP sessions. Hash changes and browser back/forward switch the active page while
@@ -168,7 +168,7 @@ on navigation; saved feedback stays with its route. Query strings do not create
 additional storage buckets. Ordinary anchor links retain the existing behavior
 unless this option is enabled.
 
-If you supply an explicit `sessionId`, Agentation joins that session and displays
+If you supply an explicit `sessionId`, AgentNote joins that session and displays
 the annotations whose URLs match the active route. Without one, sessions are
 created and remembered separately for each route.
 
@@ -182,7 +182,7 @@ the option disabled before enabling it on an existing installation.
 Use callbacks to receive annotation data directly:
 
 ```tsx
-import { Agentation, type Annotation } from 'agentation';
+import { AgentNote, type Annotation } from '@exploreinsight/agentnote';
 
 function App() {
   const handleAnnotation = (annotation: Annotation) => {
@@ -199,7 +199,7 @@ function App() {
   return (
     <>
       <YourApp />
-      <Agentation
+      <AgentNote
         onAnnotationAdd={handleAnnotation}
         copyToClipboard={false}  // Don't write to clipboard
       />
@@ -240,7 +240,7 @@ type Annotation = {
 
 ## How it works
 
-Agentation captures class names, selectors, and element positions so AI agents can `grep` for the exact code you're referring to. Instead of describing "the blue button in the sidebar," you give the agent `.sidebar > button.primary` and your feedback.
+AgentNote captures class names, selectors, and element positions so AI agents can `grep` for the exact code you're referring to. Instead of describing "the blue button in the sidebar," you give the agent `.sidebar > button.primary` and your feedback.
 
 ## Requirements
 
@@ -249,7 +249,7 @@ Agentation captures class names, selectors, and element positions so AI agents c
 
 ## Docs
 
-Full documentation at [agentation.com](https://agentation.com)
+Original documentation at [agentation.com](https://agentation.com)
 
 ## License
 

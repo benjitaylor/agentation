@@ -34,13 +34,13 @@ export default function WebhooksPage() {
           <CodeBlock
             language="tsx"
             copyable
-            code={`import { Agentation } from "agentation";
+            code={`import { AgentNote } from "@exploreinsight/agentnote";
 
 function App() {
   return (
     <>
       <YourApp />
-      <Agentation webhookUrl="https://your-server.com/webhook" />
+      <AgentNote webhookUrl="https://your-server.com/webhook" />
     </>
   );
 }`}
@@ -138,7 +138,7 @@ function App() {
           <CodeBlock
             language="tsx"
             copyable
-            code={`<Agentation
+            code={`<AgentNote
   webhookUrl="https://your-server.com/webhook"
   onSubmit={(output, annotations) => {
     // This fires in addition to the webhook
@@ -261,7 +261,7 @@ app.post("/webhook/agentation", (req, res) => {
           <CodeBlock
             language="tsx"
             code={`// Use webhook.site for testing
-<Agentation webhookUrl="https://webhook.site/your-unique-id" />
+<AgentNote webhookUrl="https://webhook.site/your-unique-id" />
 
 // Then create annotations and check webhook.site for payloads`}
           />

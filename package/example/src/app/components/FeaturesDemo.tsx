@@ -22,7 +22,7 @@ const features: Feature[] = [
   {
     key: "element-click",
     label: "Elements",
-    caption: "Click any element to add feedback.\nAgentation identifies it by class name, ID, or semantic content.",
+    caption: "Click any element to add feedback.\nAgentNote identifies it by class name, ID, or semantic content.",
   },
   {
     key: "multi-select",
@@ -1452,7 +1452,7 @@ export function SettingsDemo() {
   return (
     <div className="sd-outer">
       <div className="sd-container" ref={containerRef}>
-        {/* Settings Panel - exact replica (user clicks disabled, Agentation still works) */}
+        {/* Settings Panel - exact replica (user clicks disabled, AgentNote still works) */}
         <div
           className={`sd-panel ${showPanel ? "visible" : ""} ${isDarkMode ? "dark" : "light"}`}
           onClickCapture={(e) => e.stopPropagation()}
@@ -1460,7 +1460,7 @@ export function SettingsDemo() {
           {/* Header */}
           <div className="sd-header">
             <span className="sd-brand">
-              Agentation
+              AgentNote
             </span>
             <span className="sd-version">v3.1.2</span>
             <button ref={themeToggleRef} className="sd-theme-toggle" onClick={() => setIsDarkMode(!isDarkMode)}>

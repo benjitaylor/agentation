@@ -84,8 +84,8 @@ export const SettingsPanel = memo(function SettingsPanel({
           aria-hidden={settingsPage !== "main"}
         >
           <div className={styles.settingsHeader}>
-            <a className={styles.settingsBrand} href="https://agentation.com" target="_blank" rel="noopener noreferrer" aria-label="Agentation">
-              Agentation
+            <a className={styles.settingsBrand} href="https://github.com/ExploreInsight/agentnote" target="_blank" rel="noopener noreferrer" aria-label="AgentNote">
+              AgentNote
             </a>
             <p className={styles.settingsVersion}>v{__VERSION__}</p>
             <button

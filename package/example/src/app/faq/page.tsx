@@ -20,20 +20,20 @@ const faqCategories: FAQCategory[] = [
     title: "Basics",
     items: [
       {
-        question: "What is Agentation?",
-        answer: "Agentation is a floating toolbar that lets you annotate web pages and generate structured feedback for AI coding agents. Click elements, select text, and copy markdown that agents can parse to find and fix issues in your codebase.</p><p>It grew out of <a href=\"https://benji.org/annotating\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"faq-link\">a post by Benji Taylor</a> exploring how to give better feedback to AI agents, and has since been packaged for anyone to use."
+        question: "What is AgentNote?",
+        answer: "AgentNote is a floating toolbar that lets you annotate web pages and generate structured feedback for AI coding agents. Click elements, select text, and copy markdown that agents can parse to find and fix issues in your codebase.</p><p>It grew out of <a href=\"https://benji.org/annotating\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"faq-link\">a post by Benji Taylor</a> exploring how to give better feedback to AI agents, and has since been packaged for anyone to use."
       },
       {
         question: "Why not just screenshot and annotate?",
-        answer: "Screenshots lose the connection to code. When you annotate a screenshot, the AI has to guess which component you mean by \"the blue button.\" Agentation gives agents actual selectors like <code>.sidebar > button.primary</code> that they can <code>grep</code> for in your codebase. It's the difference between \"fix this\" and \"fix this at <code>src/components/Button.tsx:42</code>.\""
+        answer: "Screenshots lose the connection to code. When you annotate a screenshot, the AI has to guess which component you mean by \"the blue button.\" AgentNote gives agents actual selectors like <code>.sidebar > button.primary</code> that they can <code>grep</code> for in your codebase. It's the difference between \"fix this\" and \"fix this at <code>src/components/Button.tsx:42</code>.\""
       },
       {
         question: "How do I install it?",
-        answer: "Install via npm with <code>npm install agentation -D</code>, then import and add the <code>&lt;Agentation /&gt;</code> component to your app. Works with React 18 and Next.js."
+        answer: "Build the local packages with <code>pnpm pack:local</code> and follow the installation guide, then import and add the <code>&lt;AgentNote /&gt;</code> component to your app. Works with React 18 and Next.js."
       },
       {
         question: "Is there a Claude Code integration?",
-        answer: "Yes. Run <code>npx skills add benjitaylor/agentation</code> in your terminal, then <code>/agentation</code> in Claude Code. It detects your framework, installs the package, creates a provider component, and wires it into your layout."
+        answer: "Yes. Connect Claude Code to the local MCP package using the setup guide."
       },
     ]
   },
@@ -42,11 +42,11 @@ const faqCategories: FAQCategory[] = [
     items: [
       {
         question: "How does element identification work?",
-        answer: "Agentation automatically identifies elements using class names, IDs, text content, and semantic structure. Buttons are named by their text, headings by content, images by <code>alt</code> text. This makes it easy for agents to <code>grep</code> for elements in your codebase."
+        answer: "AgentNote automatically identifies elements using class names, IDs, text content, and semantic structure. Buttons are named by their text, headings by content, images by <code>alt</code> text. This makes it easy for agents to <code>grep</code> for elements in your codebase."
       },
       {
         question: "Does it detect React components?",
-        answer: "Yes. On React pages, Agentation traverses the fiber tree to find the component hierarchy for each annotated element. You'll see component names like <code>&lt;App&gt; &lt;Dashboard&gt; &lt;Button&gt;</code> in tooltips and output. This helps agents find the exact component file to edit. You can configure detection mode (Filtered, Smart, All, or Off) in settings."
+        answer: "Yes. On React pages, AgentNote traverses the fiber tree to find the component hierarchy for each annotated element. You'll see component names like <code>&lt;App&gt; &lt;Dashboard&gt; &lt;Button&gt;</code> in tooltips and output. This helps agents find the exact component file to edit. You can configure detection mode (Filtered, Smart, All, or Off) in settings."
       },
       {
         question: "Can I annotate text selections?",
@@ -70,7 +70,7 @@ const faqCategories: FAQCategory[] = [
       },
       {
         question: "What is Agent Sync?",
-        answer: "Agent Sync connects the browser toolbar to an MCP server, enabling real-time sync between reviewers and AI agents. Annotations persist across pages and can be accessed via MCP tools. Run <code>npx add-mcp \"npx -y agentation-mcp server\"</code> to configure your agent, or <code>npx agentation-mcp init</code> for Claude Code specifically, then set <code>endpoint=\"http://localhost:4747\"</code> on the React component. Keep the agent running and add a note to check the connection."
+        answer: "Agent Sync connects the browser toolbar to an MCP server. Build the local packages and follow the <a href=\"/install#agent-integration\" class=\"faq-link\">MCP setup guide</a> to connect your agent and set the endpoint on the React component."
       },
     ]
   },
@@ -82,7 +82,7 @@ const faqCategories: FAQCategory[] = [
         answer: "Four formats: <code>Compact</code> (minimal context), <code>Standard</code> (balanced), <code>Detailed</code> (full context with bounding boxes), and <code>Forensic</code> (maximum detail including computed styles). Choose based on how much context your AI agent needs."
       },
       {
-        question: "Which AI agents work with Agentation?",
+        question: "Which AI agents work with AgentNote?",
         answer: "Any agent that accepts text can read the copied output, including Claude, Codex, Gemini, Grok, and Copilot. For direct feedback sync, connect a client that supports local stdio MCP, such as Claude Code, Codex, Gemini CLI, or Grok Build. See the <a href=\"/install#agent-integration\" class=\"faq-link\">setup guide</a>."
       },
       {
@@ -96,19 +96,19 @@ const faqCategories: FAQCategory[] = [
     items: [
       {
         question: "Is there a React dependency?",
-        answer: "Yes, Agentation requires React 18+ as a peer dependency. It's built as a React component to integrate seamlessly with modern React applications."
+        answer: "Yes, AgentNote requires React 18+ as a peer dependency. It's built as a React component to integrate seamlessly with modern React applications."
       },
       {
         question: "Does it work with TypeScript?",
-        answer: "Yes. Agentation is written in TypeScript and exports full type definitions. Props like <code>demoAnnotations</code> and configuration options are fully typed."
+        answer: "Yes. AgentNote is written in TypeScript and exports full type definitions. Props like <code>demoAnnotations</code> and configuration options are fully typed."
       },
       {
         question: "Does it work with SSR/SSG?",
-        answer: "Yes. Agentation is a client-side component that hydrates after page load. It works with Next.js, Remix, Astro, and other SSR/SSG frameworks without issues."
+        answer: "Yes. AgentNote is a client-side component that hydrates after page load. It works with Next.js, Remix, Astro, and other SSR/SSG frameworks without issues."
       },
       {
         question: "Does it affect performance?",
-        answer: "Minimal impact. Agentation only adds event listeners and renders a small toolbar. It doesn't modify your existing DOM or intercept network requests. The annotation markers are lightweight SVG overlays."
+        answer: "Minimal impact. AgentNote only adds event listeners and renders a small toolbar. It doesn't modify your existing DOM or intercept network requests. The annotation markers are lightweight SVG overlays."
       },
       {
         question: "Should I include it in production?",
@@ -116,7 +116,7 @@ const faqCategories: FAQCategory[] = [
       },
       {
         question: "Can I annotate iframes or shadow DOM?",
-        answer: "Agentation can select elements inside open shadow roots and same-origin iframes, including nested frames. Closed shadow roots and cross-origin frames remain inaccessible. For a cross-origin app, mount Agentation inside that app instead."
+        answer: "AgentNote can select elements inside open shadow roots and same-origin iframes, including nested frames. Closed shadow roots and cross-origin frames remain inaccessible. For a cross-origin app, mount AgentNote inside that app instead."
       },
       {
         question: "I'm having issues with better-sqlite3 in the MCP server",
@@ -169,7 +169,7 @@ export default function FAQPage() {
     <>
 
       <article className="article">
-        <DocHeader title="FAQ" description="Common questions about Agentation" />
+        <DocHeader title="FAQ" description="Common questions about AgentNote" />
 
         {faqCategories.map((category, catIndex) => (
           <div key={catIndex} className="faq-category">

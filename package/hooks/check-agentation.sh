@@ -1,5 +1,5 @@
 #!/bin/bash
-# Agentation Feedback Hook for Claude Code
+# AgentNote Feedback Hook for Claude Code
 # Checks for pending UI annotations and outputs them for context injection
 
 # Silently check for pending annotations (fail silently if server not running)
@@ -20,7 +20,7 @@ fi
 
 # We have pending annotations - output them for Claude
 echo ""
-echo "=== AGENTATION FEEDBACK ($count pending) ==="
+echo "=== AGENTNOTE FEEDBACK ($count pending) ==="
 echo ""
 echo "The user has UI annotations waiting for you to address:"
 echo ""
@@ -46,5 +46,5 @@ except:
 " 2>/dev/null
 
 echo "Review and address these UI issues. Mark them resolved when done."
-echo "=== END AGENTATION FEEDBACK ==="
+echo "=== END AGENTNOTE FEEDBACK ==="
 echo ""

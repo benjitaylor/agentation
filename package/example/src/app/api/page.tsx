@@ -15,7 +15,7 @@ export default function APIPage() {
         <section>
           <h2 id="overview">Overview</h2>
           <p>
-            Agentation exposes callbacks that let you integrate annotations into
+            AgentNote exposes callbacks that let you integrate annotations into
             your own workflows — send to a backend, pipe to terminal, trigger
             automations, or build custom AI integrations.
           </p>
@@ -95,7 +95,7 @@ export default function APIPage() {
             Receive annotation data directly in your code:
           </p>
           <CodeBlock
-            code={`import { Agentation, Annotation } from "agentation";
+            code={`import { AgentNote, Annotation } from "@exploreinsight/agentnote";
 
 function App() {
   const handleAnnotation = (annotation: Annotation) => {
@@ -105,7 +105,7 @@ function App() {
   return (
     <>
       <YourApp />
-      <Agentation onAnnotationAdd={handleAnnotation} />
+      <AgentNote onAnnotationAdd={handleAnnotation} />
     </>
   );
 }`}
@@ -117,7 +117,7 @@ function App() {
         <section>
           <h2 id="annotation-type">Annotation type</h2>
           <p>
-            The <code>Annotation</code> object passed to callbacks. See <a href="/schema">Agentation Format</a> for the full schema.
+            The <code>Annotation</code> object passed to callbacks. See <a href="/schema">AgentNote Format</a> for the full schema.
           </p>
           <CodeBlock
             code={`type Annotation = {
@@ -178,7 +178,7 @@ function App() {
         <section>
           <h2 id="http-api">HTTP API</h2>
           <p>
-            The <code>agentation-mcp</code> server provides a REST API for programmatic access:
+            The <code>@exploreinsight/agentnote-mcp</code> server provides a REST API for programmatic access:
           </p>
 
           <h3>Sessions</h3>
@@ -347,7 +347,7 @@ curl -N -H "Last-Event-ID: 42" http://localhost:4747/sessions/:id/events`}
           <CodeBlock
             language="bash"
             copyable
-            code={`AGENTATION_STORE=memory npx agentation-mcp server`}
+            code={`AGENTATION_STORE=memory npx -y "$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz" server`}
           />
         </section>
 
@@ -355,7 +355,7 @@ curl -N -H "Last-Event-ID: 42" http://localhost:4747/sessions/:id/events`}
           <h2 id="programmatic-usage">Programmatic Usage</h2>
           <CodeBlock
             language="typescript"
-            code={`import { startHttpServer, startMcpServer } from 'agentation-mcp';
+            code={`import { startHttpServer, startMcpServer } from '@exploreinsight/agentnote-mcp';
 
 // Start HTTP server on port 4747
 startHttpServer(4747);

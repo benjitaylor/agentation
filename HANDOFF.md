@@ -1,17 +1,21 @@
-# Agentation project handoff
+# AgentNote project handoff
 
 Updated December 21, 2026, after the user's hands-on review.
 
 ## Repository and workflow
 
-- Fork: [ExploreInsight/agentation](https://github.com/ExploreInsight/agentation)
+- Fork: [ExploreInsight/agentnote](https://github.com/ExploreInsight/agentnote)
 - Upstream: [benjitaylor/agentation](https://github.com/benjitaylor/agentation)
 - Local baseline: `main` at `ef18901` after integrating seven upstream PRs and a React hydration compatibility fix.
 - Feature branch: `feature/website-wide-feedback`.
 - Feature implementation commit: `a4dd6c4`.
-- The [feature branch on the fork](https://github.com/ExploreInsight/agentation/tree/feature/website-wide-feedback) contains the feature, responsive follow-up, and this handoff. The user authorized pushing this branch and wants to finish testing it before merging into `main`. Ask explicitly before merging into `main`, publishing, or deploying.
+- The [feature branch on the fork](https://github.com/ExploreInsight/agentnote/tree/feature/website-wide-feedback) contains the feature, responsive follow-up, and this handoff. The user authorized pushing this branch and wants to finish testing it before merging into `main`. Ask explicitly before merging into `main`, publishing, or deploying.
 
 Read the root and package `AGENTS.md` instructions before further work. Use Trail in the repository root for architecture and code discovery. The dependency lockfiles are managed with pnpm 10. Use Node 22 for the existing test environment and native SQLite dependency.
+
+## AgentNote personal package setup
+
+The local rebrand uses `@exploreinsight/agentnote` and `@exploreinsight/agentnote-mcp`. Run `pnpm pack:local` and refer to the root README for installing the archives in another project. The GitHub fork was renamed to AgentNote and the local origin uses the new URL. The checkout is now at `/Users/chirag/Code/personal/agentnote`. The existing browser storage, MCP tool identifiers, environment variables and SQLite data path are retained for compatibility. The setup skill is linked into `~/.codex/skills/agentnote` on this Mac for use across projects.
 
 ## Implemented feature
 
@@ -44,12 +48,12 @@ From the repository root with Node 22 and pnpm 10 active:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter agentation build
-pnpm --filter agentation-mcp build
+pnpm --filter @exploreinsight/agentnote build
+pnpm --filter @exploreinsight/agentnote-mcp build
 pnpm --filter feedback-tool-example exec next dev --hostname 127.0.0.1 --port 4317
 ```
 
-Open `http://127.0.0.1:4317/` and start feedback mode. The example site mounts the built Agentation package. Its `/features` and `/mcp` routes are convenient test pages. The browser-only collection works without a running MCP server. For a disposable MCP integration test, start a separate process with the in-memory store:
+Open `http://127.0.0.1:4317/` and start feedback mode. The example site mounts the built AgentNote package. Its `/features` and `/mcp` routes are convenient test pages. The browser-only collection works without a running MCP server. For a disposable MCP integration test, start a separate process with the in-memory store:
 
 ```sh
 AGENTATION_STORE=memory node mcp/dist/cli.js server --host 127.0.0.1 --port 4747
@@ -60,12 +64,12 @@ For persistent local MCP use, use the ordinary SQLite store configuration. The i
 ## Verification and demo
 
 ```sh
-pnpm --filter agentation test
-pnpm --filter agentation-mcp test
-pnpm --filter agentation build
-pnpm --filter agentation-mcp build
-pnpm --filter agentation exec tsc --noEmit
-pnpm --filter agentation-mcp exec tsc --noEmit
+pnpm --filter @exploreinsight/agentnote test
+pnpm --filter @exploreinsight/agentnote-mcp test
+pnpm --filter @exploreinsight/agentnote build
+pnpm --filter @exploreinsight/agentnote-mcp build
+pnpm --filter @exploreinsight/agentnote exec tsc --noEmit
+pnpm --filter @exploreinsight/agentnote-mcp exec tsc --noEmit
 pnpm --filter feedback-tool-example exec tsc --noEmit
 ```
 

@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 /**
- * Agentation Server
+ * AgentNote Server
  *
  * Runs both:
  * - HTTP server for the React component to POST annotations
  * - MCP server for Claude Code to read and act on annotations
  *
  * Usage:
- *   npx agentation-mcp server [--port 4747] [--mcp-only] [--http-url URL]
- *   agentation-mcp server [--port 4747] [--mcp-only] [--http-url URL]
+ *   agentnote-mcp server [--port 4747] [--mcp-only] [--http-url URL]
  *
  * Options:
  *   --port <number>   HTTP server port (default: 4747)

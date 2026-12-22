@@ -16,7 +16,7 @@ export default function SchemaPage() {
         <section>
           <h2 id="overview">Overview</h2>
           <p>
-            The Annotation Format Schema (AFS) is an open format created and used by Agentation for capturing UI feedback
+            The Annotation Format Schema (AFS) is an open format created and used by AgentNote for capturing UI feedback
             in a way that AI coding agents can reliably parse and act on. Think
             of it like <strong>smart Figma comments for your running app</strong>: persistent
             annotations attached to specific elements, with threads, status tracking,
@@ -150,7 +150,7 @@ export default function SchemaPage() {
 
           <h3>Browser Component Fields</h3>
           <DocNote>
-            These optional fields are set by the Agentation browser component for UI rendering:
+            These optional fields are set by the AgentNote browser component for UI rendering:
           </DocNote>
           <CodeBlock
             language="typescript"
@@ -376,7 +376,7 @@ frame?: {
             <tbody>
               <tr>
                 <td>
-                  Agentation (React)
+                  AgentNote (React)
                 </td>
                 <td>
                   Click-to-annotate toolbar for React apps
@@ -384,7 +384,7 @@ frame?: {
               </tr>
               <tr>
                 <td>
-                  Agentation MCP Server
+                  AgentNote MCP Server
                 </td>
                 <td>
                   Exposes annotations to Claude Code and other MCP clients
@@ -397,7 +397,7 @@ frame?: {
         <section>
           <h2 id="building">Building an Implementation</h2>
           <p>
-            To emit Agentation Format annotations from your tool:
+            To emit AgentNote Format annotations from your tool:
           </p>
           <ol>
             <li>Capture the required fields: <code>id</code>, <code>comment</code>, <code>elementPath</code>, <code>timestamp</code>, <code>x</code>, <code>y</code>, <code>element</code></li>
@@ -406,7 +406,7 @@ frame?: {
             <li>Output as JSON for MCP/API consumption, or markdown for chat pasting</li>
           </ol>
           <p>
-            See the <a href="https://github.com/benjitaylor/agentation">Agentation source</a> for
+            See the <a href="https://github.com/benjitaylor/agentation">original Agentation source</a> for
             reference implementations of element detection and React component traversal.
           </p>
         </section>

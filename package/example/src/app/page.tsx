@@ -2,7 +2,7 @@
 
 import { DocLinks } from "./components/DocLinks";
 import { DocHeader } from "./components/Documentation";
-import { InstallStats } from "./components/InstallStats";
+import { CommandBlock } from "./components/CommandBlock";
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
@@ -103,7 +103,7 @@ function ShadowModal({ isOpen, isExiting, onClose }: { isOpen: boolean; isExitin
         </div>
         <div className="modal-body">
           <p>This modal is rendered inside a shadow DOM, isolating its styles from the page.</p>
-          <p>Agentation can detect and annotate elements inside shadow DOM boundaries.</p>
+          <p>AgentNote can detect and annotate elements inside shadow DOM boundaries.</p>
         </div>
         <div className="modal-footer">
           <button className="modal-btn modal-btn-secondary" onClick={onClose}>Cancel</button>
@@ -159,11 +159,11 @@ export default function AgentationDocs() {
   return (
     <>
       <article className="article article-home">
-        <InstallStats />
+        <CommandBlock command={'pnpm add -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"'} label="Copy install command" />
         <DocHeader
           title="Visual feedback for agents"
           hideTitle
-          description="Agentation turns UI annotations into structured context that AI coding agents can understand and act on. Click any element, add a note, and paste the output into Claude Code, Codex, Grok, or any AI tool."
+          description="AgentNote turns UI annotations into structured context that AI coding agents can understand and act on. Click any element, add a note, and paste the output into Claude Code, Codex, Grok, or any AI tool."
         />
 
         {/* Animated demo */}
@@ -195,7 +195,7 @@ export default function AgentationDocs() {
             <li><strong>Your feedback</strong> with intent and priority</li>
           </ul>
           <p>
-            Without Agentation, you&rsquo;d have to describe the element (&ldquo;the blue button in the sidebar&rdquo;) and hope the agent guesses right. With Agentation, you give it <code>.sidebar &gt; button.primary</code> and it can grep for that directly.
+            Without AgentNote, you&rsquo;d have to describe the element (&ldquo;the blue button in the sidebar&rdquo;) and hope the agent guesses right. With AgentNote, you give it <code>.sidebar &gt; button.primary</code> and it can grep for that directly.
           </p>
         </section>
 
@@ -275,8 +275,7 @@ export default function AgentationDocs() {
         <section>
           <h2>Licensing</h2>
           <p>
-            Agentation is free for individuals and companies for internal use. Use it to annotate your own projects, debug your own apps, or streamline feedback within your team. {" "}
-            <a href="mailto:benji@dip.org">Contact us</a> for a commercial license if you're redistributing Agentation as part of a product you sell.
+            AgentNote is based on <a href="https://github.com/benjitaylor/agentation">Agentation</a> by Benji Taylor and contributors. The project retains the PolyForm Shield license. See the <a href="https://github.com/ExploreInsight/agentnote/blob/main/LICENSE">license</a> for terms of use.
           </p>
         </section>
 

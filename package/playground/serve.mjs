@@ -1,4 +1,4 @@
-// Dev-only playground: serves pages that mount <Agentation /> straight from src
+// Dev-only playground: serves pages that mount <AgentNote /> straight from src
 // with live reload. Not published (package.json "files" only ships dist).
 //
 //   node package/playground/serve.mjs   →  http://localhost:4300  (PORT=… to change)
@@ -57,4 +57,4 @@ const ctx = await esbuild.context({
 
 await ctx.watch();
 await ctx.serve({ servedir: here, port });
-console.log(`\n  Agentation playground → http://localhost:${port}\n`);
+console.log(`\n  AgentNote playground → http://localhost:${port}\n`);
