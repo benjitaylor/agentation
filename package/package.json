@@ -1,5 +1,5 @@
 {
-  "name": "agentation",
+  "name": "@exploreinsight/agentnote",
   "version": "3.1.2",
   "description": "Visual feedback for AI coding agents",
   "sideEffects": false,
@@ -29,6 +29,7 @@
     "dev": "pnpm build && pnpm watch",
     "test": "vitest run",
     "test:watch": "vitest",
+    "playground": "node playground/serve.mjs",
     "prepublishOnly": "pnpm build"
   },
   "peerDependencies": {

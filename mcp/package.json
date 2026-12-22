@@ -1,13 +1,13 @@
 {
-  "name": "agentation-mcp",
+  "name": "@exploreinsight/agentnote-mcp",
   "version": "1.3.2",
-  "description": "MCP server for Agentation - visual feedback for AI coding agents",
+  "description": "MCP server for AgentNote - visual feedback for AI coding agents",
   "license": "PolyForm-Shield-1.0.0",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "bin": {
-    "agentation-mcp": "./dist/cli.js"
+    "agentnote-mcp": "./dist/cli.js"
   },
   "exports": {
     ".": {
@@ -36,7 +36,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "better-sqlite3": "^12.11.1",
-    "zod": "^3.25.76"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",

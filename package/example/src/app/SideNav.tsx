@@ -4,7 +4,7 @@ import { docsNavigation } from "./docs-navigation";
 
 import { Wordmark } from "./components/Wordmark";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { TOC } from "../components/TOC";
@@ -15,7 +15,7 @@ function WordmarkLogo({ isOverview }: { isOverview: boolean }) {
     <div className="side-nav-logo">
       <Link
         href="/"
-        aria-label="Agentation home"
+        aria-label="AgentNote home"
         style={{
           display: "flex",
           cursor: isOverview ? "default" : "pointer",
@@ -53,20 +53,6 @@ export function SideNav() {
       nav.removeEventListener("scroll", updateEdges);
     };
   }, []);
-  const [npmVersion, setNpmVersion] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch('https://registry.npmjs.org/agentation')
-      .then(res => res.json())
-      .then(data => {
-        const latest = data['dist-tags']?.latest;
-        setNpmVersion(latest);
-      })
-      .catch(() => {});
-  }, []);
-
-
-
   return (
     <nav className="side-nav" aria-label="Documentation">
       <WordmarkLogo isOverview={pathname === '/'} />
@@ -126,19 +112,8 @@ export function SideNav() {
           })}
         </div>
         <div className="nav-meta">
-          {npmVersion && (
-            <a
-              href="https://www.npmjs.com/package/agentation"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="nav-version"
-            >
-              v{npmVersion}
-            </a>
-          )}
-          <span className="nav-dot">·</span>
           <a
-            href="https://github.com/benjitaylor/agentation"
+            href="https://github.com/ExploreInsight/agentnote"
             target="_blank"
             rel="noopener noreferrer"
             className="nav-github"

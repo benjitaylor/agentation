@@ -31,7 +31,7 @@ export function MobileNav() {
       <div className="mobile-nav-header">
         <Link
           href="/"
-          aria-label="Agentation home"
+          aria-label="AgentNote home"
           style={{ display: "flex", color: "#E5484D" }}
         >
           <Wordmark />

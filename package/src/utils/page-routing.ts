@@ -1,17 +1,42 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export function usePagePath(useHashLocation: boolean): string {
-  const subscribe = useCallback((notify: () => void) => {
-    if (!useHashLocation) return () => {};
-    window.addEventListener("hashchange", notify);
-    window.addEventListener("popstate", notify);
-    return () => {
-      window.removeEventListener("hashchange", notify);
-      window.removeEventListener("popstate", notify);
+const routeSubscribers = new Set<() => void>();
+let restoreHistory: (() => void) | undefined;
+
+function subscribeToLocation(notify: () => void) {
+  routeSubscribers.add(notify);
+  if (routeSubscribers.size === 1) {
+    const originalPush = window.history.pushState;
+    const originalReplace = window.history.replaceState;
+    const changed = () => routeSubscribers.forEach(listener => listener());
+    const push: History["pushState"] = function (this: History, ...args) {
+      originalPush.apply(this, args);
+      changed();
     };
-  }, [useHashLocation]);
-  return useSyncExternalStore(subscribe,
-    () => window.location.pathname + (useHashLocation ? window.location.hash : ""),
+    const replace: History["replaceState"] = function (this: History, ...args) {
+      originalReplace.apply(this, args);
+      changed();
+    };
+    window.history.pushState = push;
+    window.history.replaceState = replace;
+    window.addEventListener("popstate", changed);
+    window.addEventListener("hashchange", changed);
+    restoreHistory = () => {
+      if (window.history.pushState === push) window.history.pushState = originalPush;
+      if (window.history.replaceState === replace) window.history.replaceState = originalReplace;
+      window.removeEventListener("popstate", changed);
+      window.removeEventListener("hashchange", changed);
+    };
+  }
+  return () => {
+    routeSubscribers.delete(notify);
+    if (!routeSubscribers.size) { restoreHistory?.(); restoreHistory = undefined; }
+  };
+}
+
+export function usePagePath(useHashLocation: boolean): string {
+  const getSnapshot = useCallback(() => window.location.pathname + (useHashLocation ? window.location.hash : ""), [useHashLocation]);
+  return useSyncExternalStore(subscribeToLocation, getSnapshot,
     () => "/");
 }
 

@@ -1,6 +1,6 @@
-# Agentation Website
+# AgentNote Website
 
-Demo site and documentation at agentation.com.
+Local AgentNote demo site and documentation.
 
 ## Safe but Important
 
@@ -21,7 +21,7 @@ pnpm dev                                    # From root (starts both)
 pnpm --filter feedback-tool-example dev     # Website only
 ```
 
-Deployed automatically via Vercel on push to main.
+Only deploy with explicit user authorization.
 
 ## Note
 

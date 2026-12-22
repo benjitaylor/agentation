@@ -112,7 +112,7 @@ export function InstallStats() {
           : <TextMotion animated={!reducedMotion}>{count.toLocaleString("en-US")}</TextMotion>}
         <span>downloads</span>
       </a>
-      <CommandBlock command="npm install agentation -D" label="Copy install command" />
+      <CommandBlock command={'pnpm add -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"'} label="Copy install command" />
     </div>
   );
 }

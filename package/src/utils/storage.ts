@@ -79,6 +79,110 @@ export function loadAllAnnotations<T = Annotation>(): Map<string, T[]> {
   return result;
 }
 
+// Website feedback numbers remain reserved after notes are removed.
+const FEEDBACK_COUNTER = "agentation-feedback-counter";
+
+function isWebsiteFeedback(annotation: Annotation): boolean {
+  return (!annotation.kind || annotation.kind === "feedback") &&
+    annotation.status !== "resolved" && annotation.status !== "dismissed";
+}
+
+function readCounter(): number {
+  if (typeof window === "undefined") return memoryCounter;
+  try {
+    const value = Number(localStorage.getItem(FEEDBACK_COUNTER));
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return memoryCounter;
+  }
+}
+
+let memoryCounter = 0;
+
+function reserveNumber(number: number): void {
+  memoryCounter = Math.max(readCounter(), number);
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(FEEDBACK_COUNTER, String(memoryCounter));
+  } catch {
+    // Keep the counter in memory when storage is unavailable.
+  }
+}
+
+function validNumber(number: number | undefined): number is number {
+  return Number.isSafeInteger(number) && number! > 0;
+}
+
+function nextNumber(): number {
+  reserveNumber(readCounter() + 1);
+  return memoryCounter;
+}
+
+/** Migrate existing feedback in creation order and retain its original storage fields. */
+export function loadWebsiteFeedback(): Map<string, Annotation[]> {
+  const groups = loadAllAnnotations<Annotation>();
+  const records = Array.from(groups.entries()).flatMap(([path, annotations]) =>
+    annotations.filter(isWebsiteFeedback).map(annotation => ({ path, annotation })));
+  for (const { annotation } of records) {
+    if (validNumber(annotation.feedbackNumber)) reserveNumber(annotation.feedbackNumber);
+  }
+  records.sort((a, b) => (a.annotation.timestamp || 0) - (b.annotation.timestamp || 0) ||
+    a.path.localeCompare(b.path));
+  const used = new Set<number>();
+  const changed = new Map<string, Map<Annotation, Annotation>>();
+  for (const { path, annotation } of records) {
+    if (validNumber(annotation.feedbackNumber) && !used.has(annotation.feedbackNumber)) {
+      used.add(annotation.feedbackNumber);
+      continue;
+    }
+    const numbered = { ...annotation, feedbackNumber: nextNumber() };
+    used.add(numbered.feedbackNumber);
+    if (!changed.has(path)) changed.set(path, new Map());
+    changed.get(path)!.set(annotation, numbered);
+  }
+  for (const [path, replacements] of changed) {
+    const annotations = groups.get(path)!;
+    const updated = annotations.map(annotation => replacements.get(annotation) ?? annotation);
+    groups.set(path, updated);
+    saveAnnotations(path, updated);
+  }
+  return new Map(Array.from(groups, ([path, annotations]) => [path, annotations.filter(isWebsiteFeedback)] as const)
+    .filter(([, annotations]) => annotations.length > 0));
+}
+
+/** Assign numbers to incoming feedback, retaining a matching local annotation's number. */
+export function assignFeedbackNumbers(annotations: Annotation[], pathname?: string, serverIds?: ReadonlyMap<string, string>): Annotation[] {
+  const groups = loadWebsiteFeedback();
+  const used = new Map<number, { path: string; id: string }>();
+  const local = new Map<string, number>();
+  for (const [path, records] of groups) {
+    for (const record of records) {
+      if (!validNumber(record.feedbackNumber)) continue;
+      const id = path === pathname ? serverIds?.get(record.id) ?? record.id : record.id;
+      used.set(record.feedbackNumber, { path, id });
+      if (path === pathname) local.set(id, record.feedbackNumber);
+    }
+  }
+  for (const annotation of annotations) {
+    if (validNumber(annotation.feedbackNumber)) reserveNumber(annotation.feedbackNumber);
+  }
+  return annotations.map(annotation => {
+    if (!isWebsiteFeedback(annotation)) return annotation;
+    const existing = local.get(annotation.id);
+    const proposed = existing ?? annotation.feedbackNumber;
+    const owner = validNumber(proposed) ? used.get(proposed) : undefined;
+    const number = validNumber(proposed) && (!owner || (owner.path === pathname && owner.id === annotation.id))
+      ? proposed : nextNumber();
+    used.set(number, { path: pathname ?? "", id: annotation.id });
+    return annotation.feedbackNumber === number ? annotation : { ...annotation, feedbackNumber: number };
+  });
+}
+
+export function allocateFeedbackNumber(): number {
+  loadWebsiteFeedback();
+  return nextNumber();
+}
+
 // =============================================================================
 // Sync Marker Utilities
 // =============================================================================

@@ -1,6 +1,6 @@
-# Agentation Package
+# AgentNote Package
 
-This is the publishable npm package. Changes here affect everyone who installs `agentation`.
+This is the publishable npm package. Changes here affect everyone who installs `@exploreinsight/agentnote`.
 
 ## Critical Rules
 
@@ -22,7 +22,7 @@ This is the publishable npm package. Changes here affect everyone who installs `
 ## Main Export
 
 ```tsx
-import { Agentation } from 'agentation';
+import { AgentNote } from '@exploreinsight/agentnote';
 ```
 
 No external runtime dependencies beyond React.

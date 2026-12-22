@@ -1,12 +1,12 @@
 ---
-name: agentation-self-driving
-description: Autonomous design critique mode using the Agentation annotation toolbar. Use when the user asks to "critique this page," "add design annotations," "review the UI," "self-driving mode," "auto-annotate," or wants an AI agent to autonomously add design feedback annotations to a web page via the browser. Requires the Agentation toolbar to be installed on the target page and agent-browser skill to be available.
+name: agentnote-self-driving
+description: Autonomous design critique mode using the AgentNote annotation toolbar. Use when the user asks to "critique this page," "add design annotations," "review the UI," "self-driving mode," "auto-annotate," or wants an AI agent to autonomously add design feedback annotations to a web page via the browser. Requires the AgentNote toolbar to be installed on the target page and agent-browser skill to be available.
 allowed-tools: Bash(agent-browser:*)
 ---
 
-# Agentation Self-Driving Mode
+# AgentNote Self-Driving Mode
 
-Autonomously critique a web page by adding design annotations via the Agentation toolbar — in a visible headed browser so the user can watch the agent work in real time, like watching a self-driving car navigate.
+Autonomously critique a web page by adding design annotations via the AgentNote toolbar — in a visible headed browser so the user can watch the agent work in real time, like watching a self-driving car navigate.
 
 ## Launch — Always Headed
 
@@ -25,13 +25,13 @@ command -v agent-browser >/dev/null || { echo "ERROR: agent-browser not found. I
 agent-browser --headed open <url> 2>&1 || { agent-browser close 2>/dev/null; agent-browser --headed open <url>; }
 ```
 
-Then verify the Agentation toolbar is present and expand it:
+Then verify the AgentNote toolbar is present and expand it:
 
 ```bash
-# 1. Check toolbar exists on the page. Agentation 3.1+ renders inside a shadow root on <agentation-toolbar>,
+# 1. Check toolbar exists on the page. AgentNote 3.1+ renders inside a shadow root on <agentation-toolbar>,
 #    so query through it (the fallback to document keeps older versions working)
 agent-browser eval "(document.querySelector('agentation-toolbar')?.shadowRoot || document).querySelector('[data-feedback-toolbar]') ? 'toolbar found' : 'NOT FOUND'"
-# If "NOT FOUND": Agentation is not installed on this page — stop and tell the user
+# If "NOT FOUND": AgentNote is not installed on this page — stop and tell the user
 
 # 2. Expand ONLY if collapsed (clicking when already expanded collapses it)
 agent-browser eval "(document.querySelector('agentation-toolbar')?.shadowRoot || document).querySelector('[data-feedback-toolbar][class*=expanded]') ? 'already expanded' : ((document.querySelector('agentation-toolbar')?.shadowRoot || document).querySelector('[class*=toggleContent]')?.click(), 'expanding')"
@@ -48,7 +48,7 @@ agent-browser snapshot -i
 
 ## Critical: How to Create Annotations
 
-**Standard element clicks (`click @ref`) do NOT trigger annotation dialogs.** The Agentation overlay intercepts pointer events at the coordinate level. Use coordinate-based mouse events — this also makes the interaction visible in the browser as the cursor moves across the page.
+**Standard element clicks (`click @ref`) do NOT trigger annotation dialogs.** The AgentNote overlay intercepts pointer events at the coordinate level. Use coordinate-based mouse events — this also makes the interaction visible in the browser as the cursor moves across the page.
 
 > **`@ref` compatibility**: Only `click`, `fill`, `type`, `hover`, `focus`, `check`, `select`, `drag` support `@ref` syntax. The commands `scrollintoview`, `get box`, and `eval` do NOT — they expect CSS selectors. Use `eval` with `querySelector` for scrolling and position lookup.
 
@@ -96,7 +96,7 @@ The snapshot shows element roles, names, and refs. Map them to CSS selectors:
 | Snapshot line | CSS selector |
 |--------------|-------------|
 | `heading "Point at bugs." [ref=e10]` | `h1` or `h1:first-of-type` |
-| `button "npm install agentation Copy" [ref=e15]` | `button:has(code)` or by text content via eval |
+| `button "Install AgentNote Copy" [ref=e15]` | `button:has(code)` or by text content via eval |
 | `link "Star on GitHub" [ref=e28]` | `a[href*=github]` |
 | `paragraph (long text...) [ref=e20]` | Target by section: `section:nth-of-type(2) p` |
 
@@ -156,18 +156,18 @@ Good: "This bullet list reads like docs, not a showcase. Use a 3-column card gri
 
 ## Install
 
-The skill must be symlinked into `~/.claude/skills/` for Claude Code to discover it:
+If `/agentnote-self-driving` is already available in Claude Code, setup is complete. To install the skill for your user account, run this from any directory:
 
 ```bash
-ln -s "$(pwd)/skills/agentation-self-driving" ~/.claude/skills/agentation-self-driving
+npx skills add /path/to/agentnote --skill agentnote-self-driving --agent claude-code --global
 ```
 
-Restart Claude Code after installing. Verify with `/agentation-self-driving` — if it loads the skill instructions, the symlink is working.
+Restart Claude Code and run `/agentnote-self-driving` to verify the installation.
 
 ## Troubleshooting
 
 - **"Browser not launched. Call launch first."**: Stale session from a previous run — run `agent-browser close 2>/dev/null` then retry the `--headed open` command
-- **Toolbar not found on page**: Agentation isn't installed — run `/agentation` to set it up first
+- **Toolbar not found on page**: AgentNote isn't installed — run `/agentnote` to set it up first
 - **No dialog after clicking**: Toolbar collapsed — re-expand with the state-aware eval (check `[class*=expanded]` first), retry
 - **Wrong element targeted**: Click Cancel, scroll to intended element, retry with correct coordinates
 - **Add button stays disabled**: Text wasn't filled — re-snapshot and fill the textbox
@@ -186,7 +186,7 @@ These will silently break the workflow if you're not aware of them:
 | `eval` with double-bang | Bash expands double-bang as history substitution before the command runs | Use `expr !== null` or `expr ? true : false` instead |
 | `eval` with backslash-escaped quotes | Escaped inner quotes break across shells | Drop the quotes: `[class*=toggleContent]` works for simple values without spaces |
 | `snapshot -i \| head -50` | Annotation dialog refs (`textbox "What should change?"`, `Add`, `Cancel`) appear at the BOTTOM of the snapshot | Always read the **full** snapshot output — never truncate |
-| `click @ref` on overlay elements | The click goes through to the real DOM, bypassing the Agentation overlay | Use `mouse move` → `mouse down left` → `mouse up left` for coordinate-based clicks that the overlay intercepts |
+| `click @ref` on overlay elements | The click goes through to the real DOM, bypassing the AgentNote overlay | Use `mouse move` → `mouse down left` → `mouse up left` for coordinate-based clicks that the overlay intercepts |
 | `--headed open` fails with "Browser not launched" | Stale sessions from previous runs block new launches | Run `agent-browser close 2>/dev/null` then retry the open command |
 
 **Rule of thumb**: `@ref` works for interaction commands (`click`, `fill`, `type`, `hover`). For everything else (`eval`, `get`, `scrollintoview`), use CSS selectors via `querySelector` in an eval.

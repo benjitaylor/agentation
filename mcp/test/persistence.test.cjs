@@ -49,6 +49,35 @@ test('iframe coordinates survive reopen and unrelated edits',t=>{
  store.close();store=createSQLiteStore(path);t.after(()=>store.close());
  assert.deepEqual(store.getAnnotation(note.id).frame,frame);
 });
+test('website feedback numbers survive reopen and edits to other fields',t=>{
+ const path=fixture(t);let store=createSQLiteStore(path);
+ const session=store.createSession('http://review.localhost');
+ const attributes={'data-qa':'checkout'};
+ const note=store.addAnnotation(session.id,{...sample,feedbackNumber:5,attributes});
+ store.updateAnnotation(note.id,{comment:'Changed'});
+ store.close();store=createSQLiteStore(path);t.after(()=>store.close());
+ assert.equal(store.getAnnotation(note.id).feedbackNumber,5);
+ const result=store.updateAnnotation(note.id,{attributes:{'data-qa':'updated'}});
+ assert.equal(result.feedbackNumber,5);
+ assert.deepEqual(result.attributes,{'data-qa':'updated'});
+ const renumbered=store.updateAnnotation(note.id,{feedbackNumber:7});
+ assert.equal(renumbered.feedbackNumber,7);
+ assert.deepEqual(renumbered.attributes,{'data-qa':'updated'});
+});
+test('scroll container coordinates survive reopen and edits',t=>{
+ const path=fixture(t);let store=createSQLiteStore(path);
+ const session=store.createSession('http://review.localhost');
+ const scrollContainer={selector:['#scroll-panel'],x:10,y:20};
+ const attributes={'data-qa':'checkout'};
+ const note=store.addAnnotation(session.id,{...sample,scrollContainer,attributes});
+ store.updateAnnotation(note.id,{comment:'Changed'});
+ store.close();store=createSQLiteStore(path);t.after(()=>store.close());
+ assert.deepEqual(store.getAnnotation(note.id).scrollContainer,scrollContainer);
+ const updated={...scrollContainer,y:40};
+ const result=store.updateAnnotation(note.id,{scrollContainer:updated});
+ assert.deepEqual(result.scrollContainer,updated);
+ assert.deepEqual(result.attributes,attributes);
+});
 test('old database migrates once and tenant reads retain source locations',t=>{
  const path=fixture(t);
  createSQLiteStore(path).close();

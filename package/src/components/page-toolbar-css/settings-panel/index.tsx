@@ -1,7 +1,13 @@
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { usePanelPresence } from "../../../hooks/use-panel-presence";
 import { COLOR_OPTIONS, ToolbarSettings } from "..";
 import { OUTPUT_DETAIL_OPTIONS } from "../../../utils/generate-output";
+import {
+  DEFAULT_SHORTCUT_BINDINGS,
+  formatShortcut,
+  shortcutFromEvent,
+  type ShortcutAction,
+} from "../../../utils/keyboard-shortcuts";
 import { HelpTooltip } from "../../help-tooltip";
 import { IconChevronLeft, IconMoon, IconSun } from "../../icons";
 import { Switch } from "../../switch";
@@ -9,6 +15,12 @@ import { CheckboxField } from "./checkbox-field";
 import styles from "./styles.module.scss";
 
 type ConnectionStatus = "disconnected" | "connecting" | "connected";
+type SettingsPage = "main" | "automations" | "shortcuts";
+
+const SHORTCUT_ACTIONS: { action: ShortcutAction; label: string }[] = [
+  { action: "feedback", label: "Toggle feedback mode" },
+  { action: "comments", label: "Toggle comments panel" },
+];
 
 export type SettingsPanelProps = {
   settings: ToolbarSettings;
@@ -28,8 +40,9 @@ export type SettingsPanelProps = {
   /** Position override: show panel above toolbar when toolbar is near bottom */
   toolbarNearBottom: boolean;
 
-  settingsPage: "main" | "automations";
-  onSettingsPageChange: (page: "main" | "automations") => void;
+  settingsPage: SettingsPage;
+  onSettingsPageChange: (page: SettingsPage) => void;
+  enableKeyboardShortcuts: boolean;
 
   onHideToolbar: () => void;
 };
@@ -47,17 +60,68 @@ export const SettingsPanel = memo(function SettingsPanel({
   toolbarNearBottom,
   settingsPage,
   onSettingsPageChange,
+  enableKeyboardShortcuts,
   onHideToolbar,
 }: SettingsPanelProps) {
   const { ref: panelRef } = usePanelPresence(isOpen, { keepMounted: true, onExited });
   const navRef = useRef<HTMLButtonElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
-  const focusPageRef = useRef(false);
+  const shortcutsNavRef = useRef<HTMLButtonElement>(null);
+  const shortcutsBackRef = useRef<HTMLButtonElement>(null);
+  const focusPageRef = useRef<HTMLButtonElement | null>(null);
+  const [recordingAction, setRecordingAction] = useState<ShortcutAction | null>(null);
+  const [shortcutError, setShortcutError] = useState("");
+
   useLayoutEffect(() => {
     if (!isOpen || !focusPageRef.current) return;
-    focusPageRef.current = false;
-    (settingsPage === "automations" ? backRef : navRef).current?.focus();
+    focusPageRef.current.focus({ preventScroll: true });
+    focusPageRef.current = null;
   }, [isOpen, settingsPage]);
+
+  useLayoutEffect(() => {
+    if (!isOpen || settingsPage !== "shortcuts" || !enableKeyboardShortcuts) {
+      setRecordingAction(null);
+      setShortcutError("");
+    }
+  }, [isOpen, settingsPage, enableKeyboardShortcuts]);
+
+  const startRecording = (action: ShortcutAction) => {
+    setRecordingAction(action);
+    setShortcutError("");
+  };
+
+  const stopRecording = () => {
+    setRecordingAction(null);
+    setShortcutError("");
+  };
+
+  const recordShortcut = (action: ShortcutAction, event: React.KeyboardEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    if (event.key === "Tab") return;
+    event.preventDefault();
+    if (event.key === "Escape") {
+      stopRecording();
+      return;
+    }
+    if (recordingAction !== action) {
+      if (event.key === "Enter" || event.key === " ") startRecording(action);
+      return;
+    }
+    if (event.repeat || ["Control", "Meta", "Shift", "Alt"].includes(event.key)) return;
+
+    const binding = shortcutFromEvent(event.nativeEvent);
+    if (!binding) {
+      setShortcutError("Use Cmd/Ctrl + Shift or Alt + a letter.");
+      return;
+    }
+    const otherAction = action === "feedback" ? "comments" : "feedback";
+    if (settings.keyboardShortcuts[otherAction] === binding) {
+      setShortcutError("This shortcut is already in use.");
+      return;
+    }
+    onSettingsChange({ keyboardShortcuts: { ...settings.keyboardShortcuts, [action]: binding } });
+    stopRecording();
+  };
   const themeToggleLabel = isDarkMode
     ? "Switch to light mode"
     : "Switch to dark mode";
@@ -79,13 +143,13 @@ export const SettingsPanel = memo(function SettingsPanel({
       <div className={styles.settingsPanelContainer}>
         {/* ── Main page ── */}
         <div
-          className={`${styles.settingsPage} ${settingsPage === "automations" ? styles.slideLeft : ""}`}
+          className={`${styles.settingsPage} ${settingsPage !== "main" ? styles.slideLeft : ""}`}
           ref={(node) => { node?.toggleAttribute("inert", settingsPage !== "main"); }}
           aria-hidden={settingsPage !== "main"}
         >
           <div className={styles.settingsHeader}>
-            <a className={styles.settingsBrand} href="https://agentation.com" target="_blank" rel="noopener noreferrer" aria-label="Agentation">
-              Agentation
+            <a className={styles.settingsBrand} href="https://github.com/ExploreInsight/agentnote" target="_blank" rel="noopener noreferrer" aria-label="AgentNote">
+              AgentNote
             </a>
             <p className={styles.settingsVersion}>v{__VERSION__}</p>
             <button
@@ -249,7 +313,7 @@ export const SettingsPanel = memo(function SettingsPanel({
             className={styles.settingsNavLink}
             ref={navRef}
             onClick={(event) => {
-              focusPageRef.current = event.detail === 0;
+              focusPageRef.current = event.detail === 0 ? backRef.current : null;
               event.currentTarget.blur();
               onSettingsPageChange("automations");
             }}
@@ -278,11 +342,26 @@ export const SettingsPanel = memo(function SettingsPanel({
               </svg>
             </span>
           </button>
+          <button
+            type="button"
+            className={styles.settingsNavLink}
+            ref={shortcutsNavRef}
+            onClick={(event) => {
+              focusPageRef.current = event.detail === 0 ? shortcutsBackRef.current : null;
+              event.currentTarget.blur();
+              onSettingsPageChange("shortcuts");
+            }}
+          >
+            <span>Keyboard shortcuts</span>
+            <span className={`${styles.settingsNavLinkRight} ${styles.forwardChevron}`} aria-hidden="true">
+              <IconChevronLeft size={16} />
+            </span>
+          </button>
         </div>
 
         {/* ── Automations page ── */}
         <div
-          className={`${styles.settingsPage} ${styles.automationsPage} ${settingsPage === "automations" ? styles.slideIn : ""}`}
+          className={`${styles.settingsPage} ${styles.settingsSubpage} ${settingsPage === "automations" ? styles.slideIn : ""}`}
           ref={(node) => { node?.toggleAttribute("inert", settingsPage !== "automations"); }}
           aria-hidden={settingsPage !== "automations"}
         >
@@ -291,7 +370,7 @@ export const SettingsPanel = memo(function SettingsPanel({
             ref={backRef}
             aria-label="Back to settings"
             onClick={(event) => {
-              focusPageRef.current = event.detail === 0;
+              focusPageRef.current = event.detail === 0 ? navRef.current : null;
               event.currentTarget.blur();
               onSettingsPageChange("main");
             }}
@@ -380,6 +459,71 @@ export const SettingsPanel = memo(function SettingsPanel({
               onKeyDown={(e) => e.stopPropagation()}
               onChange={(e) => onSettingsChange({ webhookUrl: e.target.value })}
             />
+          </div>
+        </div>
+
+        <div
+          className={`${styles.settingsPage} ${styles.settingsSubpage} ${settingsPage === "shortcuts" ? styles.slideIn : ""}`}
+          ref={(node) => { node?.toggleAttribute("inert", settingsPage !== "shortcuts"); }}
+          aria-hidden={settingsPage !== "shortcuts"}
+        >
+          <button
+            type="button"
+            className={styles.settingsBackButton}
+            ref={shortcutsBackRef}
+            aria-label="Back to settings"
+            onClick={(event) => {
+              focusPageRef.current = event.detail === 0 ? shortcutsNavRef.current : null;
+              event.currentTarget.blur();
+              onSettingsPageChange("main");
+            }}
+          >
+            <IconChevronLeft size={16} />
+            <span>Keyboard shortcuts</span>
+          </button>
+
+          <div className={styles.divider} />
+
+          <div className={styles.shortcutSettings}>
+            <p className={styles.automationDescription}>
+              {enableKeyboardShortcuts
+                ? "Select a shortcut and press a new combination. Press Esc to cancel."
+                : "Keyboard shortcuts are disabled by this app."}
+            </p>
+            {SHORTCUT_ACTIONS.map(({ action, label }) => (
+              <label className={styles.shortcutField} key={action}>
+                <span className={styles.automationHeader}>{label}</span>
+                <input
+                  type="text"
+                  className={styles.shortcutInput}
+                  data-agentation-shortcut-recorder
+                  aria-label={`${label} shortcut`}
+                  readOnly
+                  disabled={!enableKeyboardShortcuts}
+                  value={recordingAction === action ? "Press shortcut…" : formatShortcut(settings.keyboardShortcuts[action])}
+                  onFocus={() => startRecording(action)}
+                  onClick={() => startRecording(action)}
+                  onBlur={stopRecording}
+                  onKeyDown={(event) => recordShortcut(action, event)}
+                />
+              </label>
+            ))}
+            {enableKeyboardShortcuts && (
+              <p className={styles.shortcutStatus} role="status">
+                {shortcutError || "Use Cmd/Ctrl + Shift or Alt + a letter."}
+              </p>
+            )}
+            <button
+              type="button"
+              className={styles.resetShortcutsButton}
+              disabled={!enableKeyboardShortcuts}
+              onClick={() => {
+                onSettingsChange({ keyboardShortcuts: { ...DEFAULT_SHORTCUT_BINDINGS } });
+                stopRecording();
+              }}
+            >
+              Reset defaults
+            </button>
           </div>
         </div>
       </div>

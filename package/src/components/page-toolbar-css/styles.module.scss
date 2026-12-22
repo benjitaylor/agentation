@@ -196,7 +196,7 @@
 }
 
 .toolbar {
-  width: 337px;
+  width: 377px;
   font-family:
     system-ui,
     -apple-system,
@@ -269,12 +269,48 @@
     border-radius: 22px;
     // 34px controls inside a 44px pill: keep the end controls concentric.
     padding: 5px;
-    width: 297px;
+    width: 337px;
 
     &.serverConnected {
-      width: 337px;
+      width: 377px;
     }
   }
+}
+
+// Dock the toolbar on narrow screens. A wrapped control row retains full
+// touch targets and lets the comments panel use the space above the toolbar.
+@media (max-width: 480px) {
+  .toolbar {
+    width: min(377px, calc(100vw - 24px));
+    left: auto !important;
+    top: auto !important;
+    right: max(12px, env(safe-area-inset-right)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+  }
+
+  .toolbarContainer.expanded,
+  .toolbarContainer.expanded.serverConnected {
+    width: 100%;
+    height: auto;
+    min-height: 54px;
+    border-radius: 16px;
+    justify-content: flex-start;
+    padding: 5px 49px 5px 5px;
+
+    .controlsContent {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(44px, 1fr));
+      gap: 4px;
+      width: 100%;
+    }
+
+    .controlButton { width: 44px; height: 44px; }
+    .togglePlaceholder { display: none; }
+    .sendButtonWrapper:not(.sendButtonVisible) { display: none; }
+    .sendButtonWrapper.sendButtonVisible { width: 44px; }
+  }
+
+  .buttonWrapper .buttonTooltip { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -471,6 +507,23 @@
   &.entrance {
     animation: badgeEnter 0.3s cubic-bezier(0.34, 1.2, 0.64, 1) 0.4s both;
   }
+}
+
+.commentsBadge {
+  position: absolute;
+  right: -1px;
+  top: -2px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 8px;
+  padding: 0 3px;
+  background: var(--agentation-color-accent);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .controlButton {
@@ -1109,22 +1162,6 @@
 
   &.hovered {
     background-color: var(--agentation-color-red);
-  }
-}
-
-.renumber {
-  display: block;
-  animation: renumberRoll 0.2s ease-out;
-}
-
-@keyframes renumberRoll {
-  0% {
-    transform: translateX(-40%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
   }
 }
 

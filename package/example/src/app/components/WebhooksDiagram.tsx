@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from "react";
 import { motion, useInView } from "framer-motion";
 
 const actors = [
-  { id: "browser", label: "Browser", sublabel: "Agentation" },
+  { id: "browser", label: "Browser", sublabel: "AgentNote" },
   { id: "webhook", label: "Webhook", sublabel: "Server" },
   { id: "service", label: "Service", sublabel: "Slack, GitHub..." },
 ];

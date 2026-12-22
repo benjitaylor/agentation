@@ -1,9 +1,11 @@
 "use client";
 
 import { useLatestAction } from "../../hooks/use-latest-action";
+import { ariaShortcut, DEFAULT_SHORTCUT_BINDINGS, formatShortcut, loadShortcutBindings, shortcutFromEvent, shortcutTitle, type ShortcutBindings } from "../../utils/keyboard-shortcuts";
 import { mergeSessionFeedback } from "../../utils/merge-session-feedback";
 import { createPageEvents, createFrameProjector, viewportRect, parentFrame, captureFrameContext } from "../../utils/frame-dom";
-import { deepElementFromPoint, pierceElementFromPoint, annotationElementFromPoint } from "../../utils/hit-testing";
+import { captureScrollContainer, createScrollProjector, revealInScrollContainer } from "../../utils/scroll-containers";
+import { deepElementFromPoint, pierceElementFromPoint, annotationElementFromPoint, parentSelectionTarget } from "../../utils/hit-testing";
 
 import { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
@@ -24,6 +26,7 @@ import {
   IconEyeAnimated,
   IconPausePlayAnimated,
   IconLayout,
+  IconChatEllipsis,
 } from "../icons";
 import { HelpTooltip } from "../help-tooltip";
 import { ToolbarToggleIcon } from "./toolbar-toggle-icon";
@@ -48,6 +51,9 @@ import {
 import {
   loadAnnotations,
   loadAllAnnotations,
+  loadWebsiteFeedback,
+  allocateFeedbackNumber,
+  assignFeedbackNumbers,
   saveAnnotations,
   getStorageKey,
   loadSessionId,
@@ -89,7 +95,7 @@ import {
 } from "../../utils/freeze-animations";
 
 import type { Annotation } from "../../types";
-import { generateOutput, generateOutputHeader } from "../../utils/generate-output";
+import { generateOutput, generateOutputHeader, generateWebsiteOutput } from "../../utils/generate-output";
 import { captureElementAttributes, DEFAULT_IDENTIFYING_ATTRIBUTES } from "../../utils/element-attributes";
 import { formatCopyOutput, type CopyFormat } from "../../utils/copy-format";
 import { copyTextToClipboard } from "../../utils/clipboard";
@@ -99,6 +105,7 @@ import { AnnotationCard } from "./annotation-card";
 import { css as annotationCardCss } from "./annotation-card/styles.module.scss";
 import { AnnotationMarker } from "./annotation-marker";
 import { SettingsPanel } from "./settings-panel";
+import { CommentsPanel } from "./comments-panel";
 import { HoverTooltip } from "./hover-tooltip";
 
 import { css as resetCss } from "../reset.scss";
@@ -113,6 +120,7 @@ import { css as iconTransitionsCss } from "../icon-transitions.module.scss";
 import { css as annotationMarkerCss } from "./annotation-marker/styles.module.scss";
 import { css as checkboxFieldCss } from "./settings-panel/checkbox-field/styles.module.scss";
 import { css as settingsPanelCss } from "./settings-panel/styles.module.scss";
+import { css as commentsPanelCss } from "./comments-panel/styles.module.scss";
 import { css as switchCss } from "../switch/styles.module.scss";
 
 const shadowCss = [
@@ -127,6 +135,7 @@ const shadowCss = [
   annotationCardCss,
   checkboxFieldCss,
   settingsPanelCss,
+  commentsPanelCss,
   switchCss,
 ].join("\n");
 /**
@@ -198,6 +207,47 @@ export type OutputDetailLevel =
 export type ReactComponentMode = "smart" | "filtered" | "all" | "off";
 type MarkerClickBehavior = "edit" | "delete";
 
+type PendingAnnotation = {
+  id: string;
+  x: number;
+  y: number;
+  clientY: number;
+  element: string;
+  elementPath: string;
+  selectedText?: string;
+  isSubmitted?: boolean;
+  boundingBox?: { x: number; y: number; width: number; height: number };
+  nearbyText?: string;
+  cssClasses?: string;
+  isMultiSelect?: boolean;
+  isFixed?: boolean;
+  fullPath?: string;
+  accessibility?: string;
+  computedStyles?: string;
+  computedStylesObj?: Record<string, string>;
+  nearbyElements?: string;
+  reactComponents?: string;
+  sourceFile?: string;
+  attributes?: Record<string, string>;
+  frame?: Annotation["frame"];
+  scrollContainer?: Annotation["scrollContainer"];
+  elementBoundingBoxes?: Array<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }>;
+  // Element references for modifier-click multi-select (for live position queries)
+  multiSelectElements?: HTMLElement[];
+  // Element reference for single-select (for live position queries)
+  targetElement?: HTMLElement;
+  draftText?: string;
+};
+
+type SuspendedDraft =
+  | { kind: "new"; selection: Omit<PendingAnnotation, "targetElement" | "multiSelectElements">; text: string }
+  | { kind: "edit"; id: string; text: string };
+
 export type ToolbarSettings = {
   outputDetail: OutputDetailLevel;
   autoClearAfterCopy: boolean;
@@ -207,6 +257,7 @@ export type ToolbarSettings = {
   markerClickBehavior: MarkerClickBehavior;
   webhookUrl: string;
   webhooksEnabled: boolean;
+  keyboardShortcuts: ShortcutBindings;
 };
 
 const DEFAULT_SETTINGS: ToolbarSettings = {
@@ -218,6 +269,7 @@ const DEFAULT_SETTINGS: ToolbarSettings = {
   markerClickBehavior: "edit",
   webhookUrl: "",
   webhooksEnabled: true,
+  keyboardShortcuts: DEFAULT_SHORTCUT_BINDINGS,
 };
 
 // Simple URL validation - checks for valid http(s) URL format
@@ -243,6 +295,14 @@ const isPrimaryMultiSelectModifierActive = (event: {
   metaKey: boolean;
   ctrlKey: boolean;
 }): boolean => event.metaKey || event.ctrlKey;
+
+// Shift alone targets the parent. With Cmd/Ctrl it stays the legacy
+// multi-select chord, so that gesture keeps picking the clicked element.
+const isParentSelectModifierActive = (event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+}): boolean => event.shiftKey && !isPrimaryMultiSelectModifierActive(event);
 
 export const COLOR_OPTIONS = [
   { id: "indigo",  label: "Indigo",  srgb: "#6155F5", p3: "color(display-p3 0.38 0.33 0.96)" },
@@ -373,14 +433,20 @@ export type AgentationProps = PageFeedbackToolbarCSSProps;
 
 export function PageFeedbackToolbarCSS(props: PageFeedbackToolbarCSSProps = {}) {
   const pathname = usePagePath(props.useHashLocation ?? false);
-  const activeState = useState(false);
+  const commentsState = useState(() => {
+    try { return sessionStorage.getItem("agentation-comments-open") === "1"; } catch { return false; }
+  });
+  const activeState = useState(() => {
+    try { return sessionStorage.getItem("agentation-comments-locate") !== null; } catch { return false; }
+  });
   const portalHost = useFeedbackPortal(props.portalContainer);
   if (!portalHost) return null;
   return createPortal(<PageFeedbackToolbarForRoute
     {...props}
-    key={props.useHashLocation ? pathname : undefined}
+    key={pathname}
     pathname={pathname}
     activeState={activeState}
+    commentsState={commentsState}
     portalHost={portalHost}
   />, portalHost);
 }
@@ -388,6 +454,7 @@ export function PageFeedbackToolbarCSS(props: PageFeedbackToolbarCSSProps = {}) 
 function PageFeedbackToolbarForRoute({
   pathname,
   activeState,
+  commentsState,
   portalHost,
   useHashLocation = false,
   appName,
@@ -414,9 +481,26 @@ function PageFeedbackToolbarForRoute({
 }: PageFeedbackToolbarCSSProps & {
   pathname: string;
   activeState: [boolean, Dispatch<SetStateAction<boolean>>];
+  commentsState: [boolean, Dispatch<SetStateAction<boolean>>];
   portalHost: HTMLDivElement;
 }) {
   const [isActive, setIsActive] = activeState;
+  const [showComments, setShowComments] = commentsState;
+  const [otherPages, setOtherPages] = useState<Map<string, Annotation[]>>(() => new Map());
+  const commentsButtonRef = useRef<HTMLButtonElement>(null);
+  const [locateId, setLocateId] = useState<string | null>(() => {
+    try {
+      const request = JSON.parse(sessionStorage.getItem("agentation-comments-locate") || "null");
+      return request?.pathname === pathname ? request.id ?? null : null;
+    } catch { return null; }
+  });
+  const toggleComments = useCallback((open: boolean) => {
+    setShowComments(open);
+    try {
+      if (open) sessionStorage.setItem("agentation-comments-open", "1");
+      else sessionStorage.removeItem("agentation-comments-open");
+    } catch { /* storage may be unavailable */ }
+  }, [setShowComments]);
   const [, updateFrameScroll] = useState(0);
   // This owns live subscriptions, so its lifetime must survive memo-cache
   // invalidation during a development refresh.
@@ -432,8 +516,8 @@ function PageFeedbackToolbarForRoute({
     return () => { routeAlive.current = false; };
   }, []);
   const routeTask = useCallback(<T,>(work: () => Promise<T>): Promise<T> =>
-    useHashLocation ? runPageTask(JSON.stringify([endpoint, pathname]), work) : work(),
-    [endpoint, pathname, useHashLocation]);
+    runPageTask(JSON.stringify([endpoint, pathname]), work),
+    [endpoint, pathname]);
   const serverIds = useRef(new Map<string, string>());
   const deletedIds = useRef(new Set<string>());
   const keepFeedback = (annotation: Annotation) => isRenderableAnnotation(annotation) &&
@@ -446,13 +530,14 @@ function PageFeedbackToolbarForRoute({
       serverIds.current.set(localId, saved.id);
       if (deletedIds.current.has(localId)) deletedIds.current.add(saved.id);
     }
-    // Hash routes already queue edits/deletes behind creation. On ordinary
-    // pages those actions may have reached the server before its ID existed.
-    if (!useHashLocation) {
-      const pagePath = new URL(sent.url || window.location.href).pathname;
+    // A comment can be edited from the collection while its upload is in flight,
+    // including after the page toolbar has unmounted.
+    if (localId) {
+      const url = new URL(sent.url || window.location.href);
+      const pagePath = url.pathname + (useHashLocation ? url.hash : "");
       const latest = loadAnnotations<Annotation>(pagePath).find(a => a.id === localId);
       try {
-        if (deletedIds.current.has(localId)) {
+        if (deletedIds.current.has(localId) || !latest) {
           await deleteAnnotationFromServer(args[0], saved.id);
         } else if (latest && latest.comment !== sent.comment) {
           await updateAnnotationOnServer(args[0], saved.id, { comment: latest.comment });
@@ -464,20 +549,30 @@ function PageFeedbackToolbarForRoute({
     }
     return saved;
   };
-  const scopeSession = (session: Awaited<ReturnType<typeof getSession>>) =>
-    useHashLocation ? { ...session, annotations: session.annotations.filter(a =>
-      !deletedIds.current.has(a.id) && matchesPage(a.url || session.url, pathname, window.location.origin)) } : session;
+  const scopeSession = (session: Awaited<ReturnType<typeof getSession>>) => ({ ...session, annotations: session.annotations.filter(a => {
+    if (deletedIds.current.has(a.id)) return false;
+    const url = a.url || session.url;
+    if (!url) return !useHashLocation;
+    if (useHashLocation) return matchesPage(url, pathname, window.location.origin);
+    try { return new URL(url, window.location.origin).pathname === pathname; } catch { return false; }
+  }) });
   const latestPathname = useRef(pathname);
   latestPathname.current = pathname;
   const applySessionFeedback = (before: Annotation[], incoming: Annotation[], sessionId: string, pagePath = pathname) => {
-    const merged = mergeSessionFeedback(before, loadAnnotations<Annotation>(pagePath), incoming, serverIds.current)
-      .filter(keepFeedback);
+    const merged = assignFeedbackNumbers(mergeSessionFeedback(before, loadAnnotations<Annotation>(pagePath), incoming, serverIds.current)
+      .filter(keepFeedback), pagePath, serverIds.current);
     // A response for a page the host has since navigated away from must not
     // become the new page's notes.
     if (pagePath === latestPathname.current && routeAlive.current) setAnnotations(merged);
     saveAnnotationsWithSyncMarker(pagePath, merged, sessionId);
+    if (routeAlive.current) refreshWebsiteFeedback();
   };
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
+  const refreshWebsiteFeedback = useCallback(() => {
+    const groups = loadWebsiteFeedback();
+    groups.delete(pathname);
+    setOtherPages(groups);
+  }, [pathname]);
   const [showMarkers, setShowMarkers] = useState(true);
   const [isToolbarHidden, setIsToolbarHidden] = useState(() => loadToolbarHidden());
   const [isToolbarHiding, setIsToolbarHiding] = useState(false);
@@ -526,40 +621,8 @@ function PageFeedbackToolbarForRoute({
   const [markersExiting, setMarkersExiting] = useState(false);
   const [hoverInfo, setHoverInfo] = useState<HoverInfo | null>(null);
   const [hoverPosition, setHoverPosition] = useState({ x: 0, y: 0 });
-  const [pendingAnnotation, setPendingAnnotation] = useState<{
-    id: string;
-    x: number;
-    y: number;
-    clientY: number;
-    element: string;
-    elementPath: string;
-    selectedText?: string;
-    isSubmitted?: boolean;
-    boundingBox?: { x: number; y: number; width: number; height: number };
-    nearbyText?: string;
-    cssClasses?: string;
-    isMultiSelect?: boolean;
-    isFixed?: boolean;
-    fullPath?: string;
-    accessibility?: string;
-    computedStyles?: string;
-    computedStylesObj?: Record<string, string>;
-    nearbyElements?: string;
-    reactComponents?: string;
-    sourceFile?: string;
-    attributes?: Record<string, string>;
-    frame?: Annotation["frame"];
-    elementBoundingBoxes?: Array<{
-      x: number;
-      y: number;
-      width: number;
-      height: number;
-    }>;
-    // Element references for modifier-click multi-select (for live position queries)
-    multiSelectElements?: HTMLElement[];
-    // Element reference for single-select (for live position queries)
-    targetElement?: HTMLElement;
-  } | null>(null);
+  const [pendingAnnotation, setPendingAnnotation] = useState<PendingAnnotation | null>(null);
+  const [editDraftText, setEditDraftText] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const copyAction = useLatestAction();
   const sendAction = useLatestAction();
@@ -580,11 +643,6 @@ function PageFeedbackToolbarForRoute({
   const [hoveredTargetElements, setHoveredTargetElements] = useState<
     HTMLElement[]
   >([]); // For modifier-click multi-select hover
-  const [renumberFrom, setRenumberFrom] = useState<number | null>(null);
-  const renumberTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (renumberTimeoutRef.current) clearTimeout(renumberTimeoutRef.current);
-  }, []);
   const [editingAnnotation, setEditingAnnotation] = useState<Annotation | null>(
     null,
   );
@@ -611,7 +669,7 @@ function PageFeedbackToolbarForRoute({
   const [mounted, setMounted] = useState(false);
   const [isFrozen, setIsFrozen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsPage, setSettingsPage] = useState<"main" | "automations">(
+  const [settingsPage, setSettingsPage] = useState<"main" | "automations" | "shortcuts">(
     "main",
   );
   const [tooltipsHidden, setTooltipsHidden] = useState(false);
@@ -734,7 +792,8 @@ function PageFeedbackToolbarForRoute({
       return {
         ...DEFAULT_SETTINGS,
         ...saved,
-      annotationColorId: COLOR_OPTIONS.find(c => c.id === saved.annotationColorId)
+        keyboardShortcuts: loadShortcutBindings(saved.keyboardShortcuts),
+        annotationColorId: COLOR_OPTIONS.find(c => c.id === saved.annotationColorId)
           ? saved.annotationColorId
           : DEFAULT_SETTINGS.annotationColorId,
       };
@@ -792,6 +851,8 @@ function PageFeedbackToolbarForRoute({
   // For animations - track which markers have animated in and which are exiting
   const animatedMarkers = useRef(new Set<string>());
   const markerKeys = useRef(new Map<string, string>());
+  // Markers held at the edge of a scroll container their target left.
+  const pinnedMarkerIds = useRef(new Set<string>());
   const handleMarkerEntered = useCallback((id: string) => {
     animatedMarkers.current.add(id);
     if (recentlyAddedIdRef.current === id) recentlyAddedIdRef.current = null;
@@ -857,6 +918,10 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     setMounted(true);
     setScrollY(window.scrollY);
+    if (!locateId) {
+      try { sessionStorage.removeItem("agentation-comments-locate"); } catch { /* storage unavailable */ }
+    }
+    refreshWebsiteFeedback();
     const stored = loadAnnotations<Annotation>(pathname);
     setAnnotations(stored.filter(isRenderableAnnotation));
 
@@ -891,7 +956,20 @@ function PageFeedbackToolbarForRoute({
     } catch (e) {
       // Ignore localStorage errors
     }
-  }, [pathname]);
+  }, [pathname, refreshWebsiteFeedback]);
+
+  useEffect(() => {
+    const refresh = (event: StorageEvent) => {
+      if (event.key === null || event.key.startsWith("feedback-annotations-")) {
+        refreshWebsiteFeedback();
+        if (event.key === null || event.key === getStorageKey(pathname)) {
+          setAnnotations(loadAnnotations<Annotation>(pathname).filter(isRenderableAnnotation));
+        }
+      }
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [pathname, refreshWebsiteFeedback]);
 
   // Save settings
   useEffect(() => {
@@ -1054,6 +1132,7 @@ function PageFeedbackToolbarForRoute({
                   const targetSession = isCurrentPage
                     ? session
                     : await createSession(endpoint, pageUrl);
+                  saveSessionId(pagePath, targetSession.id);
 
                   const results = await Promise.allSettled(
                     unsyncedAnnotations.map((annotation) =>
@@ -1153,13 +1232,6 @@ function PageFeedbackToolbarForRoute({
     }
     setAnnotations(previous => previous.filter(a => !removed.has(a.id)));
     setExitingMarkers(previous => new Set([...previous].filter(id => !removed.has(id))));
-    const notes = wasClearing ? [] : currentAnnotationsRef.current.filter(a => a.kind !== "placement" && a.kind !== "rearrange");
-    const index = notes.findIndex(a => a.id === id);
-    if (index >= 0 && index < notes.length - 1) {
-      setRenumberFrom(previous => previous === null ? index : Math.min(previous, index));
-      if (renumberTimeoutRef.current) clearTimeout(renumberTimeoutRef.current);
-      renumberTimeoutRef.current = originalSetTimeout(() => setRenumberFrom(null), 200);
-    }
   }, [finishClearBatch]);
 
   // Apply both live resolutions and statuses missed during a broken stream.
@@ -1338,6 +1410,7 @@ function PageFeedbackToolbarForRoute({
             cssClasses: getElementClasses(element),
           };
 
+          newAnnotation.feedbackNumber = allocateFeedbackNumber();
           setAnnotations((prev) => [...prev, newAnnotation]);
         }, annotationDelay),
       );
@@ -1388,7 +1461,8 @@ function PageFeedbackToolbarForRoute({
     } else {
       localStorage.removeItem(getStorageKey(pathname));
     }
-  }, [annotations, pathname, mounted, currentSessionId, isClearing, exitingMarkers]);
+    refreshWebsiteFeedback();
+  }, [annotations, pathname, mounted, currentSessionId, isClearing, exitingMarkers, refreshWebsiteFeedback]);
 
   // Load design placements from localStorage on mount
   useEffect(() => {
@@ -1596,8 +1670,38 @@ function PageFeedbackToolbarForRoute({
     }, 300);
   }, []);
 
+  const storeCurrentDraft = useCallback(() => {
+    let draft: SuspendedDraft | null = null;
+    if (pendingAnnotation && !pendingExiting && !pendingAnnotation.isSubmitted) {
+      const input = portalWrapperRef.current?.querySelector<HTMLTextAreaElement>(
+        "[data-annotation-popup]:not([data-annotation-card]) textarea",
+      );
+      if (input?.value.trim()) {
+        const { targetElement, multiSelectElements, ...selection } = pendingAnnotation;
+        draft = { kind: "new", selection, text: input.value };
+      }
+    } else if (editingAnnotation && !editExiting) {
+      const input = portalWrapperRef.current?.querySelector<HTMLTextAreaElement>(
+        "[data-annotation-card][data-annotation-popup] textarea",
+      );
+      if (input && input.value !== editingAnnotation.comment) {
+        draft = { kind: "edit", id: editingAnnotation.id, text: input.value };
+      }
+    }
+    if (!draft) return true;
+    try {
+      sessionStorage.setItem(`agentation-draft:${pathname}`, JSON.stringify(draft));
+      return true;
+    } catch {
+      // Stay in the editor if the browser cannot retain the draft.
+      (draft.kind === "new" ? popupRef : editPopupRef).current?.shake();
+      return false;
+    }
+  }, [pathname, pendingAnnotation, pendingExiting, editingAnnotation, editExiting]);
+
   // Deactivate toolbar — if in layout mode, animate out overlays independently
   const deactivate = useCallback(() => {
+    if (!storeCurrentDraft()) return;
     const root = launcherRef.current?.getRootNode() as ShadowRoot | undefined;
     focusLauncherOnCloseRef.current = !!root?.activeElement &&
       !!portalWrapperRef.current?.contains(root.activeElement);
@@ -1613,7 +1717,7 @@ function PageFeedbackToolbarForRoute({
       }, 300);
     }
     setIsActive(false);
-  }, [isDesignMode]);
+  }, [isDesignMode, storeCurrentDraft]);
 
   // Freeze animations (delegates to freeze-animations utility)
   const freezeAnimations = useCallback(() => {
@@ -1672,6 +1776,7 @@ function PageFeedbackToolbarForRoute({
           height: rect.height,
         },
         isFixed,
+        scrollContainer: captureScrollContainer([firstEl], isFixed),
         fullPath: getFullElementPath(firstEl),
         accessibility: getAccessibilityInfo(firstEl),
         computedStyles: getForensicComputedStyles(firstEl),
@@ -1732,6 +1837,7 @@ function PageFeedbackToolbarForRoute({
         },
         isMultiSelect: true,
         isFixed: lastIsFixed,
+        scrollContainer: captureScrollContainer(selection.map((item) => item.element), lastIsFixed),
         elementBoundingBoxes,
         multiSelectElements: selection.map((item) => item.element),
         targetElement: lastEl, // Anchor marker/popup to last clicked element
@@ -1755,7 +1861,11 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     if (!isActive) {
       setPendingAnnotation(null);
+      setPendingExiting(false);
       setEditingAnnotation(null);
+      setEditExiting(false);
+      setEditDraftText(null);
+      setIsDrawMode(false);
       setEditingTargetElement(null);
       setEditingTargetElements([]);
       setHoverInfo(null);
@@ -1817,9 +1927,10 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     if (!isActive || pendingAnnotation || editingAnnotation || isDrawMode || isDesignMode) return;
     let lastMouse: { x: number; y: number } | null = null;
-    const evaluateHover = (x: number, y: number, piercing: boolean) => {
+    const evaluateHover = (x: number, y: number, piercing: boolean, toParent: boolean) => {
       const normalElement = deepElementFromPoint(x, y);
-      const elementUnder = piercing ? pierceElementFromPoint(x, y) : normalElement;
+      const picked = piercing ? pierceElementFromPoint(x, y) : normalElement;
+      const elementUnder = toParent ? parentSelectionTarget(picked) : picked;
       if (!elementUnder || closestCrossingShadow(elementUnder,
           "[data-feedback-toolbar], [data-annotation-popup], [data-annotation-marker]")) {
         setHoverInfo(null);
@@ -1841,11 +1952,11 @@ function PageFeedbackToolbarForRoute({
         return;
       }
       lastMouse = { x: e.clientX, y: e.clientY };
-      evaluateHover(e.clientX, e.clientY, isPrimaryMultiSelectModifierActive(e));
+      evaluateHover(e.clientX, e.clientY, isPrimaryMultiSelectModifierActive(e), isParentSelectModifierActive(e));
     };
     const handleKeyChange = (e: KeyboardEvent) => {
-      if ((e.key === "Meta" || e.key === "Control") && lastMouse) {
-        evaluateHover(lastMouse.x, lastMouse.y, isPrimaryMultiSelectModifierActive(e));
+      if ((e.key === "Meta" || e.key === "Control" || e.key === "Shift") && lastMouse) {
+        evaluateHover(lastMouse.x, lastMouse.y, isPrimaryMultiSelectModifierActive(e), isParentSelectModifierActive(e));
       }
     };
     const clearHover = () => { lastMouse = null; setHoverInfo(null); };
@@ -1864,7 +1975,7 @@ function PageFeedbackToolbarForRoute({
   }, [isActive, pendingAnnotation, editingAnnotation, isDrawMode, isDesignMode, effectiveReactMode, attributeNames]);
 
   // Start editing an annotation (right-click or click on drawing stroke)
-  const startEditAnnotation = useCallback((annotation: Annotation, trigger?: HTMLButtonElement) => {
+  const startEditAnnotation = useCallback((annotation: Annotation, trigger?: HTMLButtonElement, initialDraft?: string) => {
     if (editingAnnotation && !editExiting) {
       editPopupRef.current?.shake();
       return;
@@ -1884,6 +1995,7 @@ function PageFeedbackToolbarForRoute({
     editingFromKeyboardRef.current = trigger?.matches(":focus-visible") ?? false;
     setRestoreEditPreview(false);
     setEditExiting(false);
+    setEditDraftText(initialDraft ?? null);
     setEditingAnnotation(annotation);
     setHoveredMarkerId(null);
     setHoveredTargetElement(null);
@@ -1930,6 +2042,26 @@ function PageFeedbackToolbarForRoute({
       setEditingTargetElements([]);
     }
   }, [pendingAnnotation, pendingExiting, editingAnnotation, editExiting]);
+
+  useEffect(() => {
+    if (!isActive || !mounted || pendingAnnotation || editingAnnotation) return;
+    try {
+      const storageKey = `agentation-draft:${pathname}`;
+      const saved = sessionStorage.getItem(storageKey);
+      if (!saved) return;
+      const draft = JSON.parse(saved) as SuspendedDraft;
+      sessionStorage.removeItem(storageKey);
+      if (draft.kind === "new" && draft.selection?.id && typeof draft.text === "string") {
+        setPendingExiting(false);
+        setPendingAnnotation({ ...draft.selection, draftText: draft.text });
+      } else if (draft.kind === "edit" && typeof draft.text === "string") {
+        const annotation = annotations.find(item => item.id === draft.id);
+        if (annotation) startEditAnnotation(annotation, undefined, draft.text);
+      }
+    } catch {
+      // A malformed or inaccessible draft should not prevent ordinary annotation.
+    }
+  }, [isActive, mounted, pathname, pendingAnnotation, editingAnnotation, annotations, startEditAnnotation]);
 
   // Handle click
   useEffect(() => {
@@ -2032,7 +2164,8 @@ function PageFeedbackToolbarForRoute({
 
       e.preventDefault();
 
-      const elementUnder = deepElementFromPoint(e.clientX, e.clientY);
+      const picked = deepElementFromPoint(e.clientX, e.clientY);
+      const elementUnder = isParentSelectModifierActive(e) ? parentSelectionTarget(picked) : picked;
       if (!elementUnder) return;
 
       const { name, path, reactComponents } = identifyElementWithReact(
@@ -2083,6 +2216,7 @@ function PageFeedbackToolbarForRoute({
         sourceFile: detectSourceFile(elementUnder),
         attributes: captureElementAttributes(elementUnder, attributeNames),
         frame: captureFrameContext(elementUnder, e.clientX, e.clientY),
+        scrollContainer: captureScrollContainer([elementUnder], isFixed),
         targetElement: elementUnder, // Store for live position queries
       });
       setHoverInfo(null);
@@ -2539,6 +2673,7 @@ function PageFeedbackToolbarForRoute({
                 height: bounds.bottom - bounds.top,
               },
               isMultiSelect: true,
+              scrollContainer: captureScrollContainer(finalElements.map(({ element }) => element), false),
               // Forensic data from first element
               fullPath: getFullElementPath(firstElement),
               accessibility: getAccessibilityInfo(firstElement),
@@ -2644,6 +2779,7 @@ function PageFeedbackToolbarForRoute({
 
       const newAnnotation: Annotation = {
         id: pendingAnnotation.id,
+        feedbackNumber: allocateFeedbackNumber(),
         x: pendingAnnotation.x,
         y: pendingAnnotation.y,
         comment,
@@ -2664,7 +2800,9 @@ function PageFeedbackToolbarForRoute({
         sourceFile: pendingAnnotation.sourceFile,
         attributes: pendingAnnotation.attributes,
         frame: pendingAnnotation.frame,
+        scrollContainer: pendingAnnotation.scrollContainer,
         elementBoundingBoxes: pendingAnnotation.elementBoundingBoxes,
+        url: window.location.href,
         // Protocol fields for server sync
         ...(endpoint && currentSessionId
           ? {
@@ -2679,6 +2817,7 @@ function PageFeedbackToolbarForRoute({
       };
 
       setAnnotations((prev) => [...prev, newAnnotation]);
+      saveAnnotations(pathname, [...loadAnnotations<Annotation>(pathname), newAnnotation]);
       setPendingAnnotation({ ...pendingAnnotation, isSubmitted: true });
       // Prevent immediate hover on newly added marker
       recentlyAddedIdRef.current = newAnnotation.id;
@@ -2696,7 +2835,7 @@ function PageFeedbackToolbarForRoute({
       if (endpoint && currentSessionId) {
         routeTask(async () => {
             const serverAnnotation = await syncPageAnnotation(endpoint, currentSessionId, newAnnotation);
-            if (useHashLocation) {
+            if (routeAlive.current === false || useHashLocation) {
               // Keep the old route's saved ID correct even if its UI unmounted.
               // Read the latest storage so unrelated additions/deletions survive.
               const saved = loadAnnotations<Annotation>(pathname);
@@ -2795,7 +2934,11 @@ function PageFeedbackToolbarForRoute({
     setHoveredMarkerId(annotation.id);
 
     // Find elements at the annotation's position(s) for live tracking
-    if (annotation.elementBoundingBoxes?.length) {
+    if (pinnedMarkerIds.current.has(annotation.id)) {
+      // Pinned: the target is scrolled out of view, nothing to outline.
+      setHoveredTargetElement(null);
+      setHoveredTargetElements([]);
+    } else if (annotation.elementBoundingBoxes?.length) {
       // Modifier-click: find element at each bounding box center
       const elements: HTMLElement[] = [];
       for (const bb of annotation.elementBoundingBoxes) {
@@ -2885,6 +3028,7 @@ function PageFeedbackToolbarForRoute({
   const finishEditExit = useCallback(() => {
     if (restoreEditPreview && editingAnnotation && !pendingAnnotation) setHoveredMarkerId(editingAnnotation.id);
     setEditingAnnotation(null);
+    setEditDraftText(null);
     setEditingTargetElement(null);
     setEditingTargetElements([]);
     setEditExiting(false);
@@ -3192,7 +3336,7 @@ function PageFeedbackToolbarForRoute({
   const canSend =
     onSubmit != null || (hasWebhookTarget && !settings.webhooksEnabled);
   // Match the CSS surface widths; MCP status does not control Send visibility.
-  const toolbarContentWidth = isActive ? (canSend ? 337 : 297) : 44;
+  const toolbarContentWidth = isActive ? (canSend ? 377 : 337) : 44;
 
   // Send to webhook
   const sendToWebhook = useCallback(async () => {
@@ -3322,7 +3466,7 @@ function PageFeedbackToolbarForRoute({
 
         // Constrain to viewport
         const padding = 20;
-        const wrapperWidth = 337; // .toolbar wrapper width
+        const wrapperWidth = 377; // .toolbar wrapper width
         const toolbarHeight = 44;
 
         // Content is right-aligned within wrapper via margin-left: auto
@@ -3408,7 +3552,7 @@ function PageFeedbackToolbarForRoute({
 
     const constrainPosition = () => {
       const padding = 20;
-      const wrapperWidth = 337; // .toolbar wrapper width
+      const wrapperWidth = 377; // .toolbar wrapper width
       const toolbarHeight = 44;
 
       let newX = toolbarPosition.x;
@@ -3449,17 +3593,25 @@ function PageFeedbackToolbarForRoute({
   useEffect(() => {
     if (!enableKeyboardShortcuts) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.altKey) return;
+      if (e.defaultPrevented || e.isComposing) return;
       // Document listeners see the shadow host as target. Inspect the original
       // element so typing in web components never triggers toolbar shortcuts.
       const target = (e.composedPath()[0] || e.target) as HTMLElement;
+      if (target.nodeType === 1 && closestCrossingShadow(target, "[data-agentation-shortcut-recorder]")) return;
       const isTyping =
         target.tagName === "INPUT" ||
         target.tagName === "TEXTAREA" ||
         target.tagName === "SELECT" ||
         target.isContentEditable;
 
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.altKey) {
+        if (target.nodeType === 1 && closestCrossingShadow(target, "[data-agentation-comments-panel]")) return;
+        if (showComments && !showSettings && !pendingAnnotation && !editingAnnotation) {
+          e.preventDefault();
+          toggleComments(false);
+          (isActive ? commentsButtonRef.current : launcherRef.current)?.focus();
+          return;
+        }
         if (portalContainer && !pendingAnnotation && !editingAnnotation &&
             (isActive || showSettings || isDesignMode || isDrawMode || pendingMultiSelectElements.length)) {
           e.preventDefault();
@@ -3498,24 +3650,33 @@ function PageFeedbackToolbarForRoute({
         }
       }
 
-      // Cmd+Shift+F / Ctrl+Shift+F to toggle feedback mode
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === "f" || e.key === "F")) {
-        e.preventDefault();
-        hideTooltipsUntilMouseLeave();
-        if (isActive) {
-          deactivate();
-        } else {
-          launcherRef.current?.blur();
-          focusControlsOnOpenRef.current = true;
-          setIsActive(true);
+      if (!e.repeat) {
+        const binding = shortcutFromEvent(e);
+        if (!isTyping && binding === settings.keyboardShortcuts.comments) {
+          e.preventDefault();
+          toggleComments(showSettings || !showComments);
+          setShowSettings(false);
+          return;
         }
-        return;
+        const isNoteEditor = target.nodeType === 1 && !!closestCrossingShadow(target, "[data-annotation-popup]");
+        if ((!isTyping || isNoteEditor) && binding === settings.keyboardShortcuts.feedback) {
+          e.preventDefault();
+          hideTooltipsUntilMouseLeave();
+          if (isActive) {
+            deactivate();
+          } else {
+            launcherRef.current?.blur();
+            focusControlsOnOpenRef.current = true;
+            setIsActive(true);
+          }
+          return;
+        }
       }
 
       // Single-key shortcuts belong to the expanded toolbar. Skip them when
       // it is collapsed (the host page owns the keyboard then), when typing,
       // or when modifier keys are held.
-      if (!isActive || isTyping || e.metaKey || e.ctrlKey) return;
+      if (!isActive || isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (e.repeat) return;
 
@@ -3584,10 +3745,23 @@ function PageFeedbackToolbarForRoute({
     };
 
     const capture = !!portalContainer;
+    const handleEditorShortcut = (event: KeyboardEvent) => {
+      const target = (event.composedPath()[0] || event.target) as HTMLElement;
+      if (target.nodeType === 1 && closestCrossingShadow(target, "[data-annotation-popup]") &&
+          shortcutFromEvent(event) === settings.keyboardShortcuts.feedback) {
+        handleKeyDown(event);
+      }
+    };
     pageEvents.addEventListener("keydown", handleKeyDown, capture);
-    return () => pageEvents.removeEventListener("keydown", handleKeyDown, capture);
+    // Annotation editors stop keydown bubbling. Capture only their quick-switch binding.
+    if (!capture) pageEvents.addEventListener("keydown", handleEditorShortcut, true);
+    return () => {
+      pageEvents.removeEventListener("keydown", handleKeyDown, capture);
+      if (!capture) pageEvents.removeEventListener("keydown", handleEditorShortcut, true);
+    };
   }, [
     enableKeyboardShortcuts,
+    settings.keyboardShortcuts,
     portalContainer,
     editingAnnotation,
     isActive,
@@ -3606,6 +3780,8 @@ function PageFeedbackToolbarForRoute({
     clearAll,
     pendingMultiSelectElements,
     showSettings,
+    showComments,
+    toggleComments,
     deactivate,
     openDesignMode,
     closeDesignMode,
@@ -3614,22 +3790,32 @@ function PageFeedbackToolbarForRoute({
   const hasAnnotations = annotations.length > 0;
 
   // Saved order owns numbering and the badge. Scrolling only changes visibility.
-  const projectFrameAnnotation = createFrameProjector();
+  const projectFrame = createFrameProjector();
+  const projectScroll = createScrollProjector();
+  // Display positions only: a pinned copy is clamped to its container's edge.
+  const placeAnnotation = <T extends Parameters<typeof projectFrame>[0] & Parameters<typeof projectScroll>[0]>(annotation: T) => {
+    const placed = projectScroll(annotation);
+    const projected = placed && projectFrame(placed.annotation);
+    return projected ? { annotation: projected, pinned: placed.pinned } : null;
+  };
+  const projectAnnotation = <T extends Parameters<typeof placeAnnotation>[0]>(annotation: T) =>
+    placeAnnotation(annotation)?.annotation ?? null;
   const markerAnnotations = annotations.filter(
     (a) => a.kind !== "placement" && a.kind !== "rearrange",
   );
   const visibleAnnotations = markerAnnotations.flatMap((annotation, index) => {
-    const projected = projectFrameAnnotation(annotation);
-    return projected
-      ? [{ annotation: projected, index }]
-      : [];
+    const placed = placeAnnotation(annotation);
+    return placed ? [{ ...placed, index: (annotation.feedbackNumber ?? index + 1) - 1 }] : [];
   });
   const pendingMarker = pendingAnnotation && !pendingAnnotation.isSubmitted
-    ? projectFrameAnnotation({ ...pendingAnnotation, comment: "", timestamp: 0 }) : null;
+    ? placeAnnotation({ ...pendingAnnotation, comment: "", timestamp: 0 }) : null;
   const renderedMarkers = [
     ...(markersVisible ? visibleAnnotations.map(item => ({ ...item, pending: false })) : []),
-    ...(pendingMarker ? [{ annotation: pendingMarker, index: markerAnnotations.length, pending: true }] : []),
+    ...(pendingMarker ? [{ ...pendingMarker, index: markerAnnotations.length, pending: true }] : []),
   ];
+  pinnedMarkerIds.current = new Set(
+    renderedMarkers.filter(({ pinned, pending }) => pinned && !pending).map(({ annotation }) => annotation.id),
+  );
 
   // Hidden markers have no animation to wait for (including offscreen frames).
   useEffect(() => {
@@ -3658,7 +3844,20 @@ function PageFeedbackToolbarForRoute({
     // Blur from the previous focus target must not clear a newer pointer hover.
     if (hoveredMarkerId === id) handleMarkerHover(null);
   }, [hoveredMarkerId, handleMarkerHover]);
+  // A pinned marker's target is out of view: bring it back instead of acting on it.
+  const revealPinnedMarker = useCallback((id: string) => {
+    if (!pinnedMarkerIds.current.has(id)) return false;
+    const saved = annotations.find((a) => a.id === id);
+    if (saved) revealInScrollContainer(saved);
+    return true;
+  }, [annotations]);
+
+  const handleMarkerContextMenu = useCallback((annotation: Annotation, trigger: HTMLButtonElement) => {
+    if (!revealPinnedMarker(annotation.id)) startEditAnnotation(annotation, trigger);
+  }, [revealPinnedMarker, startEditAnnotation]);
+
   const handleMarkerClick = useCallback((annotation: Annotation, trigger: HTMLButtonElement) => {
+    if (revealPinnedMarker(annotation.id)) return;
     if (editingAnnotation && !editExiting) {
       editPopupRef.current?.shake();
       return;
@@ -3666,10 +3865,89 @@ function PageFeedbackToolbarForRoute({
     if (pendingExiting) finishPendingExit();
     if (settings.markerClickBehavior === "delete") deleteAnnotation(annotation.id);
     else startEditAnnotation(annotation, trigger);
-  }, [settings.markerClickBehavior, deleteAnnotation, startEditAnnotation, pendingExiting, finishPendingExit, editingAnnotation, editExiting]);
+  }, [settings.markerClickBehavior, deleteAnnotation, startEditAnnotation, pendingExiting, finishPendingExit, editingAnnotation, editExiting, revealPinnedMarker]);
 
   const cardAnnotation = editingAnnotation ?? (shouldShowMarkers && !pendingAnnotation && !isClearing
     ? annotations.find(a => a.id === hoveredMarkerId && !exitingMarkers.has(a.id)) : null);
+
+  const websiteGroups = new Map(otherPages);
+  const currentComments = markerAnnotations.filter(a => !exitingMarkers.has(a.id));
+  if (currentComments.length) websiteGroups.set(pathname, currentComments);
+  const sortedGroups = new Map([...websiteGroups].sort(([a], [b]) => a === pathname ? -1 : b === pathname ? 1 : a.localeCompare(b)));
+  const websiteCount = [...sortedGroups.values()].reduce((total, comments) => total + comments.length, 0);
+
+  const copyComments = async (page?: string) => {
+    const groups = loadWebsiteFeedback();
+    if (currentComments.length) groups.set(pathname, currentComments);
+    else groups.delete(pathname);
+    const output = generateWebsiteOutput(page === undefined ? groups : new Map([[page, groups.get(page) ?? []]]),
+      settings.outputDetail, { appName });
+    if (!output) return false;
+    const success = !copyToClipboard || await copyTextToClipboard(output);
+    onCopy?.(output);
+    return success;
+  };
+
+  const editComment = (page: string, id: string, comment: string) => {
+    const records = page === pathname ? annotations : loadAnnotations<Annotation>(page);
+    const annotation = records.find(a => a.id === id);
+    if (!annotation) return;
+    const updated = { ...annotation, comment };
+    const next = records.map(a => a.id === id ? updated : a);
+    if (page === pathname) setAnnotations(next);
+    else { saveAnnotations(page, next); refreshWebsiteFeedback(); }
+    onAnnotationUpdate?.(updated);
+    void fireWebhook("annotation.update", { annotation: updated, url: updated.url ?? new URL(page, window.location.origin).href });
+    if (endpoint && (page === pathname || annotation._syncedTo || annotation.sessionId)) {
+      void updateAnnotationOnServer(endpoint, serverIds.current.get(id) ?? id, { comment })
+        .catch(error => console.warn("[Agentation] Failed to update comment:", error));
+    }
+  };
+
+  const deleteComment = (page: string, id: string) => {
+    if (page === pathname) { deleteAnnotation(id); return; }
+    const records = loadAnnotations<Annotation>(page);
+    const annotation = records.find(a => a.id === id);
+    if (!annotation) return;
+    saveAnnotations(page, records.filter(a => a.id !== id));
+    refreshWebsiteFeedback();
+    onAnnotationDelete?.(annotation);
+    void fireWebhook("annotation.delete", { annotation, url: annotation.url ?? new URL(page, window.location.origin).href });
+    if (endpoint && (annotation._syncedTo || annotation.sessionId)) {
+      void deleteAnnotationFromServer(endpoint, id).catch(error => console.warn("[Agentation] Failed to delete comment:", error));
+    }
+  };
+
+  const navigateToComment = (page: string, id?: string) => {
+    if (page !== pathname) {
+      const destination = new URL(page, window.location.origin);
+      if (destination.origin !== window.location.origin) return;
+      try { sessionStorage.setItem("agentation-comments-locate", JSON.stringify({ pathname: page, id })); } catch { /* unavailable storage */ }
+      setIsActive(true);
+      window.location.assign(destination.href);
+      return;
+    }
+    setIsActive(true);
+    setShowMarkers(true);
+    if (isDesignMode) closeDesignMode();
+    if (isDrawMode) setIsDrawMode(false);
+    if (id) setLocateId(id);
+  };
+
+  useEffect(() => {
+    if (!locateId || !markersVisible) return;
+    const placed = visibleAnnotations.find(({ annotation }) => annotation.id === locateId);
+    if (!placed) return;
+    const marker = [...(portalWrapperRef.current?.querySelectorAll<HTMLButtonElement>("[data-annotation-id]") ?? [])]
+      .find(el => el.dataset.annotationId === locateId);
+    if (!marker) return;
+    if (placed.pinned && revealPinnedMarker(locateId)) return;
+    marker.scrollIntoView?.({ block: "center", inline: "nearest", behavior: "smooth" });
+    marker.focus({ preventScroll: true });
+    handleMarkerHover(placed.annotation);
+    setLocateId(null);
+    try { sessionStorage.removeItem("agentation-comments-locate"); } catch { /* unavailable storage */ }
+  });
 
   const freezeLabel = isFrozen ? "Resume animations" : "Pause animations";
   const designModeLabel = isDesignMode ? "Exit layout mode" : "Layout mode";
@@ -3681,6 +3959,15 @@ function PageFeedbackToolbarForRoute({
     : copyFormat === "classes" ? "Copy classes"
     : isDesignMode && blankCanvas ? "Copy layout" : "Copy feedback";
   const controlTabIndex = isActive ? 0 : -1;
+  const panelWidth = Math.min(400, window.innerWidth - 24);
+  const panelLeft = toolbarPosition ? Math.max(12, Math.min(toolbarPosition.x + 377 - panelWidth, window.innerWidth - panelWidth - 12)) - toolbarPosition.x : undefined;
+  const commentsPanelStyle = toolbarPosition ? {
+    left: panelLeft,
+    right: "auto",
+    ...(toolbarPosition.y < window.innerHeight / 2
+      ? { top: 52, bottom: "auto", maxHeight: Math.max(100, window.innerHeight - toolbarPosition.y - 64) }
+      : { maxHeight: Math.max(100, toolbarPosition.y - 20) }),
+  } : undefined;
 
   if (!mounted) return null;
   if (isToolbarHidden) return null;
@@ -3706,6 +3993,21 @@ function PageFeedbackToolbarForRoute({
                 : undefined
             }
           >
+            {showComments && <CommentsPanel
+              groups={sortedGroups}
+              pathname={pathname}
+              isDarkMode={isDarkMode}
+              enableKeyboardShortcuts={enableKeyboardShortcuts}
+              keyboardShortcut={formatShortcut(settings.keyboardShortcuts.comments)}
+              style={commentsPanelStyle}
+              hidden={showSettings}
+              onClose={() => { toggleComments(false); (isActive ? commentsButtonRef.current : launcherRef.current)?.focus(); }}
+              onCopyAll={() => copyComments()}
+              onCopyPage={copyComments}
+              onNavigate={navigateToComment}
+              onEdit={editComment}
+              onDelete={deleteComment}
+            />}
             {/* Morphing container */}
             <div
               className={`${styles.toolbarContainer} ${isActive ? styles.expanded : styles.collapsed} ${showEntranceAnimation ? styles.entrance : ""} ${isToolbarHiding ? styles.hiding : ""} ${canSend ? styles.serverConnected : ""}`}
@@ -3825,6 +4127,18 @@ function PageFeedbackToolbarForRoute({
                   </span>
                 </div>
 
+                <div className={styles.buttonWrapper}>
+                  <button ref={commentsButtonRef} type="button"
+                    className={styles.controlButton} data-active={showComments}
+                    aria-label="Comments" aria-expanded={showComments && !showSettings}
+                    aria-keyshortcuts={enableKeyboardShortcuts ? ariaShortcut(settings.keyboardShortcuts.comments) : undefined}
+                    tabIndex={controlTabIndex}
+                    onClick={() => { toggleComments(showSettings || !showComments); setShowSettings(false); hideTooltipsUntilMouseLeave(); }}>
+                    <IconChatEllipsis size={24} />
+                    {websiteCount > 0 && <span className={styles.commentsBadge} aria-hidden="true">{websiteCount}</span>}
+                  </button>
+                  <span className={styles.buttonTooltip}>Comments ({websiteCount}){enableKeyboardShortcuts && <span className={styles.shortcut}>{formatShortcut(settings.keyboardShortcuts.comments)}</span>}</span>
+                </div>
                 <div className={styles.buttonWrapper}>
                   <button
                     className={`${styles.controlButton} ${copied ? styles.statusShowing : ""}`}
@@ -3957,8 +4271,8 @@ function PageFeedbackToolbarForRoute({
                   className={`${styles.toggleContent} ${isActive ? styles.expandedToggle : ""}`}
                   aria-label={isActive ? "Exit" : "Start feedback mode"}
                   aria-expanded={isActive}
-                  aria-keyshortcuts={enableKeyboardShortcuts ? "Meta+Shift+F Control+Shift+F" : undefined}
-                  title={isActive ? undefined : enableKeyboardShortcuts ? "Start feedback mode (⌘⇧F / Ctrl+Shift+F)" : "Start feedback mode"}
+                  aria-keyshortcuts={enableKeyboardShortcuts ? ariaShortcut(settings.keyboardShortcuts.feedback) : undefined}
+                  title={enableKeyboardShortcuts ? `${isActive ? "Browse normally" : "Start feedback mode"} (${shortcutTitle(settings.keyboardShortcuts.feedback)})` : isActive ? "Browse normally" : "Start feedback mode"}
                   onClick={(e) => {
                     if (justFinishedToolbarDragRef.current) {
                       justFinishedToolbarDragRef.current = false;
@@ -3978,9 +4292,9 @@ function PageFeedbackToolbarForRoute({
                 >
                   <span className={styles.toggleIcon}>
                     <ToolbarToggleIcon active={isActive} />
-                    {markerAnnotations.length > 0 && (
+                    {websiteCount > 0 && (
                       <span className={`${styles.badge} ${isActive ? styles.fadeOut : ""} ${showEntranceAnimation ? styles.entrance : ""}`}>
-                        {markerAnnotations.length}
+                        {websiteCount}
                       </span>
                     )}
                   </span>
@@ -4127,6 +4441,7 @@ function PageFeedbackToolbarForRoute({
                 isOpen={isActive && showSettings}
                 toolbarNearBottom={!!toolbarPosition && toolbarPosition.y < 230}
                 settingsPage={settingsPage}
+                enableKeyboardShortcuts={enableKeyboardShortcuts}
                 onSettingsPageChange={setSettingsPage}
                 onHideToolbar={hideToolbarTemporarily}
               />
@@ -4146,7 +4461,7 @@ function PageFeedbackToolbarForRoute({
           {isDesignMode && blankCanvas && canvasReady && (
             <div className={designStyles.wireframeNotice} data-feedback-toolbar>
               <div className={designStyles.wireframeOpacityRow}>
-              <span className={designStyles.wireframeOpacityLabel}>Toggle Opacity</span>
+              <span id="agentation-wireframe-opacity-label" className={designStyles.wireframeOpacityLabel}>Toggle Opacity</span>
                 <input
                   type="range"
                   className={designStyles.wireframeOpacitySlider}
@@ -4154,6 +4469,7 @@ function PageFeedbackToolbarForRoute({
                   max={1}
                   step={0.01}
                   value={canvasOpacity}
+                  aria-labelledby="agentation-wireframe-opacity-label"
                   onChange={(e) => setCanvasOpacity(Number(e.target.value))}
                 />
               </div>
@@ -4319,11 +4635,12 @@ function PageFeedbackToolbarForRoute({
           <div className={styles.markersLayer} data-feedback-toolbar>
             {renderedMarkers
                 .filter(({ annotation }) => !annotation.isFixed)
-                .map(({ annotation, index, pending }, layerIndex, arr) => (
+                .map(({ annotation, index, pending, pinned }, layerIndex, arr) => (
                   <AnnotationMarker
                     key={markerKeys.current.get(annotation.id) ?? annotation.id}
                     annotation={annotation}
                     pending={pending}
+                    pinned={pinned}
                     globalIndex={index}
                     layerIndex={layerIndex}
                     layerSize={arr.length}
@@ -4336,12 +4653,11 @@ function PageFeedbackToolbarForRoute({
                     isRemoving={exitingMarkers.has(annotation.id)}
                     onRemoveComplete={finishMarkerRemoval}
                     isEditingAny={!!editingAnnotation}
-                    renumberFrom={renumberFrom}
                     markerClickBehavior={settings.markerClickBehavior}
                     onHoverEnter={handleMarkerEnter}
                     onHoverLeave={handleMarkerLeave}
                     onClick={handleMarkerClick}
-                    onContextMenu={startEditAnnotation}
+                    onContextMenu={handleMarkerContextMenu}
                   />
                 ))}
 
@@ -4351,11 +4667,12 @@ function PageFeedbackToolbarForRoute({
           <div className={styles.fixedMarkersLayer} data-feedback-toolbar>
             {renderedMarkers
                 .filter(({ annotation }) => annotation.isFixed)
-                .map(({ annotation, index, pending }, layerIndex, arr) => (
+                .map(({ annotation, index, pending, pinned }, layerIndex, arr) => (
                   <AnnotationMarker
                     key={markerKeys.current.get(annotation.id) ?? annotation.id}
                     annotation={annotation}
                     pending={pending}
+                    pinned={pinned}
                     globalIndex={index}
                     layerIndex={layerIndex}
                     layerSize={arr.length}
@@ -4368,12 +4685,11 @@ function PageFeedbackToolbarForRoute({
                     isRemoving={exitingMarkers.has(annotation.id)}
                     onRemoveComplete={finishMarkerRemoval}
                     isEditingAny={!!editingAnnotation}
-                    renumberFrom={renumberFrom}
                     markerClickBehavior={settings.markerClickBehavior}
                     onHoverEnter={handleMarkerEnter}
                     onHoverLeave={handleMarkerLeave}
                     onClick={handleMarkerClick}
-                    onContextMenu={startEditAnnotation}
+                    onContextMenu={handleMarkerContextMenu}
                   />
                 ))}
 
@@ -4458,9 +4774,11 @@ function PageFeedbackToolbarForRoute({
               {hoveredMarkerId &&
                 !pendingAnnotation &&
                 (() => {
-                  const hoveredAnnotation = annotations.find(
+                  const hovered = annotations.find(
                     (a) => a.id === hoveredMarkerId,
                   );
+                  const hoveredAnnotation = hovered && !pinnedMarkerIds.current.has(hovered.id)
+                    ? projectAnnotation(hovered) : null;
                   if (!hoveredAnnotation?.boundingBox) return null;
 
                   // Render individual element boxes if available (modifier-click multi-select)
@@ -4604,7 +4922,7 @@ function PageFeedbackToolbarForRoute({
 
                   {(() => {
                     // Use stored coordinates - they match what will be saved
-                    const positioned = projectFrameAnnotation(pendingAnnotation) ?? pendingAnnotation;
+                    const positioned = projectAnnotation(pendingAnnotation) ?? pendingAnnotation;
                     const markerX = positioned.x;
                     const markerY = positioned.isFixed
                       ? positioned.y
@@ -4615,6 +4933,7 @@ function PageFeedbackToolbarForRoute({
                         <AnnotationPopupCSS
                           key={pendingAnnotation.id}
                           ref={popupRef}
+                          initialValue={pendingAnnotation.draftText}
                           element={pendingAnnotation.element}
                           selectedText={pendingAnnotation.selectedText}
                           allowEmpty={typeof copyFormat === "object" && !!pendingAnnotation.attributes?.[copyFormat.attribute]}
@@ -4765,8 +5084,9 @@ function PageFeedbackToolbarForRoute({
             </div>
           )}
           <AnnotationCard
+            key={editDraftText === null ? "annotation-card" : "resumed-card"}
             ref={editPopupRef}
-            annotation={cardAnnotation ? projectFrameAnnotation(cardAnnotation) ?? editingAnnotation : null}
+            annotation={cardAnnotation ? projectAnnotation(cardAnnotation) ?? editingAnnotation : null}
             editing={!!editingAnnotation}
             exiting={editExiting}
             restorePreview={restoreEditPreview}
@@ -4781,7 +5101,7 @@ function PageFeedbackToolbarForRoute({
                 ? () => onOpenSource(cardAnnotation.sourceFile!) : undefined,
               computedStyles: parseComputedStylesString(cardAnnotation.computedStyles),
               placeholder: "Edit your feedback...",
-              initialValue: cardAnnotation.comment,
+              initialValue: editingAnnotation && editDraftText !== null ? editDraftText : cardAnnotation.comment,
               submitLabel: "Save",
               onSubmit: updateAnnotation,
               onCancel: cancelEditAnnotation,

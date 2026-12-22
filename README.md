@@ -1,31 +1,38 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="package/logo-dark.svg">
-  <img src="package/logo.svg" alt="Agentation" width="180">
-</picture>
+# AgentNote
 
-<br>
+AgentNote is a personal fork of [Agentation](https://github.com/benjitaylor/agentation) by Benji Taylor, with website-wide feedback collection and improvements for personal development workflows.
 
-[![npm version](https://img.shields.io/npm/v/agentation)](https://www.npmjs.com/package/agentation)
-[![downloads](https://img.shields.io/npm/dm/agentation)](https://www.npmjs.com/package/agentation)
+Click elements on your page, add notes, and collect structured feedback that helps AI coding agents find the exact code you're referring to.
 
-**[Agentation](https://agentation.com)** is an agent-agnostic visual feedback tool. Click elements on your page, add notes, and copy structured output that helps AI coding agents find the exact code you're referring to.
+## Install in your projects
 
-## Install
+From this repository, using Node 22 and pnpm 10:
 
 ```bash
-npm install agentation -D
+pnpm install --frozen-lockfile
+pnpm pack:local
 ```
+
+In any React project on this Mac, install the built archive using its package manager:
+
+```bash
+pnpm add -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"
+# Or with npm:
+npm install -D "$HOME/.local/share/agentnote/exploreinsight-agentnote-3.1.2.tgz"
+```
+
+The archives contain the compiled packages, including the license. After changing AgentNote, run `pnpm pack:local` again. To refresh a project's existing installation of the same version, remove the dependency and install the new archive. The scoped package is currently distributed locally.
 
 ## Usage
 
 ```tsx
-import { Agentation } from 'agentation';
+import { AgentNote } from '@exploreinsight/agentnote';
 
 function App() {
   return (
     <>
       <YourApp />
-      <Agentation />
+      {process.env.NODE_ENV === 'development' && <AgentNote />}
     </>
   );
 }
@@ -36,15 +43,22 @@ The toolbar appears in the bottom-right corner. Click to activate, then click an
 ## Connect to your agent
 
 Copied feedback works with Claude Code, Codex, Gemini, Grok, or any AI tool.
-For direct sync, register `npx -y agentation-mcp server` with your MCP client and
+For direct sync, register the local server with your MCP client and
 connect the toolbar to its HTTP endpoint:
 
 ```tsx
-<Agentation endpoint="http://localhost:4747" />
+<AgentNote endpoint="http://localhost:4747" />
 ```
 
 Keep the agent running, add a test annotation, and ask it to read the feedback.
-See the [setup guide](https://agentation.com/install#agent-integration).
+Install the built MCP package once and start the server through your coding agent's MCP configuration:
+
+```bash
+npm install -g "$HOME/.local/share/agentnote/exploreinsight-agentnote-mcp-1.3.2.tgz"
+codex mcp add agentnote -- agentnote-mcp server
+```
+
+See the [MCP README](mcp/README.md) for more setup options.
 
 ## Features
 
@@ -64,16 +78,16 @@ See the [package README](package/README.md) for props and integration examples.
 
 ## How it works
 
-Agentation captures class names, selectors, and element positions so AI agents can `grep` for the exact code you're referring to. Instead of describing "the blue button in the sidebar," you give the agent `.sidebar > button.primary` and your feedback.
+AgentNote captures class names, selectors, and element positions so AI agents can `grep` for the exact code you're referring to. Instead of describing "the blue button in the sidebar," you give the agent `.sidebar > button.primary` and your feedback.
 
 ## Requirements
 
 - React 18+
-- Desktop browser (mobile not supported)
+- Desktop browser recommended for drawing and layout gestures. Tap annotations and the Comments panel also work on narrow viewports.
 
 ## Docs
 
-Full documentation at [agentation.com](https://agentation.com)
+See the local example site and [upstream documentation](https://agentation.com).
 
 ## License
 

@@ -1,10 +1,10 @@
 /**
- * Agentation MCP CLI
+ * AgentNote MCP CLI
  *
  * Usage:
- *   agentation-mcp server [--port 4747]
- *   agentation-mcp init
- *   agentation-mcp doctor
+ *   agentnote-mcp server [--port 4747]
+ *   agentnote-mcp init
+ *   agentnote-mcp doctor
  */
 
 import * as readline from "readline";
@@ -29,7 +29,7 @@ function doctorEndpoint(): string {
 function printBrowserSetup(endpoint: string) {
   console.log(`Browser sync is not verified by these service checks.`);
   console.log(`Add the matching endpoint to your app:`);
-  console.log(`  <Agentation endpoint=${JSON.stringify(endpoint)} />`);
+  console.log(`  <AgentNote endpoint=${JSON.stringify(endpoint)} />`);
   console.log(`Without endpoint, feedback stays in the browser for manual copying.`);
   console.log(`Create a test annotation, then ask your agent to call agentation_get_all_pending`);
   console.log(`and confirm that the same comment and page appear.`);
@@ -50,7 +50,7 @@ async function runInit() {
 
   console.log(`
 ╔═══════════════════════════════════════════════════════════════╗
-║                 Agentation MCP Setup Wizard                    ║
+║                 AgentNote MCP Setup Wizard                    ║
 ╚═══════════════════════════════════════════════════════════════╝
 `);
 
@@ -67,7 +67,7 @@ async function runInit() {
   console.log();
 
   // Step 2: Ask about MCP server
-  console.log(`The Agentation MCP server allows Claude Code to receive`);
+  console.log(`The AgentNote MCP server allows Claude Code to receive`);
   console.log(`real-time annotations and respond to feedback.`);
   console.log();
 
@@ -82,9 +82,8 @@ async function runInit() {
     }
 
     // Register MCP server using claude mcp add
-    const mcpArgs = port === 4747
-      ? ["mcp", "add", "agentation", "--", "npx", "-y", "agentation-mcp", "server"]
-      : ["mcp", "add", "agentation", "--", "npx", "-y", "agentation-mcp", "server", "--port", String(port)];
+    const mcpArgs = ["mcp", "add", "agentnote", "--", process.execPath, __filename, "server"];
+    if (port !== 4747) mcpArgs.push("--port", String(port));
 
     console.log();
     console.log(`Running: claude ${mcpArgs.join(" ")}`);
@@ -98,7 +97,7 @@ async function runInit() {
         });
         result.on("error", reject);
       });
-      console.log(`✓ Registered agentation MCP server with Claude Code`);
+      console.log(`✓ Registered agentnote MCP server with Claude Code`);
     } catch (err) {
       console.log(`✗ Could not register MCP server automatically: ${err}`);
       console.log(`  You can register manually by running:`);
@@ -147,7 +146,7 @@ async function runInit() {
   }
 
   console.log();
-  console.log(`Run 'agentation-mcp doctor' for service checks, then verify a browser annotation reaches your agent.`);
+  console.log(`Run 'agentnote-mcp doctor' for service checks, then verify a browser annotation reaches your agent.`);
   rl.close();
 }
 
@@ -159,7 +158,7 @@ async function runDoctor() {
   const endpoint = doctorEndpoint();
   console.log(`
 ╔═══════════════════════════════════════════════════════════════╗
-║                    Agentation MCP Doctor                       ║
+║                    AgentNote MCP Doctor                       ║
 ╚═══════════════════════════════════════════════════════════════╝
 `);
 
@@ -182,15 +181,16 @@ async function runDoctor() {
   if (fs.existsSync(claudeConfigPath)) {
     try {
       const config = JSON.parse(fs.readFileSync(claudeConfigPath, "utf-8"));
-      // Check top-level and per-project mcpServers for agentation
+      // Check top-level and per-project mcpServers for AgentNote
       let found = false;
-      if (config.mcpServers?.agentation) {
+      if (config.mcpServers?.agentnote || config.mcpServers?.agentation) {
         found = true;
       }
       // Also check per-project entries
       if (!found && config.projects) {
         for (const proj of Object.values(config.projects) as Record<string, unknown>[]) {
-          if ((proj as { mcpServers?: { agentation?: unknown } }).mcpServers?.agentation) {
+          const servers = (proj as { mcpServers?: Record<string, unknown> }).mcpServers;
+          if (servers?.agentnote || servers?.agentation) {
             found = true;
             break;
           }
@@ -199,14 +199,14 @@ async function runDoctor() {
       if (found) {
         results.push({ name: "Claude Code config", status: "pass", message: "MCP server configured" });
       } else {
-        results.push({ name: "Claude Code config", status: "warn", message: "Config exists but no agentation MCP entry. Run: claude mcp add agentation -- npx -y agentation-mcp server" });
+        results.push({ name: "Claude Code config", status: "warn", message: "Config exists but no AgentNote MCP entry. Run: claude mcp add agentnote -- agentnote-mcp server" });
       }
     } catch {
       results.push({ name: "Claude Code config", status: "fail", message: "Could not parse config file" });
       allPassed = false;
     }
   } else {
-    results.push({ name: "Claude Code config", status: "warn", message: "No config found at ~/.claude.json. Run: claude mcp add agentation -- npx -y agentation-mcp server" });
+    results.push({ name: "Claude Code config", status: "warn", message: "No config found at ~/.claude.json. Run: claude mcp add agentnote -- agentnote-mcp server" });
   }
 
   // Check 2b: SQLite availability (the server otherwise falls back to memory)
@@ -216,7 +216,7 @@ async function runDoctor() {
     new Database(":memory:").close();
     results.push({ name: "Storage", status: "pass", message: "SQLite available (annotations persist in ~/.agentation/store.db)" });
   } catch (error) {
-    results.push({ name: "Storage", status: "warn", message: `SQLite unavailable (${error instanceof Error ? error.message.split("\n")[0] : String(error)}). The server keeps annotations in memory only; reinstall agentation-mcp for this Node.js version.` });
+    results.push({ name: "Storage", status: "warn", message: `SQLite unavailable (${error instanceof Error ? error.message.split("\n")[0] : String(error)}). The server keeps annotations in memory only; reinstall @exploreinsight/agentnote-mcp for this Node.js version.` });
   }
 
   // Check 3: Stale config at old (wrong) path
@@ -250,7 +250,7 @@ async function runDoctor() {
     console.log();
     printBrowserSetup(endpoint);
   } else {
-    console.log(`Some checks failed. Run 'agentation-mcp init' to fix.`);
+    console.log(`Some checks failed. Run 'agentnote-mcp init' to fix.`);
     process.exit(1);
   }
 }
@@ -331,13 +331,13 @@ if (command === "init") {
   });
 } else if (command === "help" || command === "--help" || command === "-h" || !command) {
   console.log(`
-agentation-mcp - MCP server for Agentation visual feedback
+agentnote-mcp - MCP server for AgentNote visual feedback
 
 Usage:
-  agentation-mcp init                    Interactive setup wizard
-  agentation-mcp server [options]        Start the annotation server
-  agentation-mcp doctor [--http-url URL] Check services and show browser setup
-  agentation-mcp help                    Show this help message
+  agentnote-mcp init                    Interactive setup wizard
+  agentnote-mcp server [options]        Start the annotation server
+  agentnote-mcp doctor [--http-url URL] Check services and show browser setup
+  agentnote-mcp help                    Show this help message
 
 Server Options:
   --port <port>      HTTP server port (default: 4747)
@@ -360,19 +360,19 @@ Commands:
             - Server connectivity
 
 Examples:
-  agentation-mcp init                Set up Agentation MCP
-  agentation-mcp server              Start server on default port 4747
-  agentation-mcp server --port 8080  Start server on port 8080
-  agentation-mcp doctor              Check if everything is configured correctly
+  agentnote-mcp init                Set up AgentNote MCP
+  agentnote-mcp server              Start server on default port 4747
+  agentnote-mcp server --port 8080  Start server on port 8080
+  agentnote-mcp doctor              Check if everything is configured correctly
 
   # Use cloud storage with API key (local server proxies to cloud)
-  agentation-mcp server --api-key ag_xxx
+  agentnote-mcp server --api-key ag_xxx
 
   # Or using environment variable
-  AGENTATION_API_KEY=ag_xxx agentation-mcp server
+  AGENTATION_API_KEY=ag_xxx agentnote-mcp server
 `);
 } else {
   console.error(`Unknown command: ${command}`);
-  console.error("Run 'agentation-mcp help' for usage information.");
+  console.error("Run 'agentnote-mcp help' for usage information.");
   process.exit(1);
 }

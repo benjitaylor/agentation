@@ -68,12 +68,12 @@ export default function ColophonPage() {
       <div className="colophon-page">
         <div className="colophon-content">
           <p>
-            Agentation is a React component for annotating web pages and generating structured
+            AgentNote is a React component for annotating web pages and generating structured
             feedback for AI coding agents. Zero runtime dependencies beyond React 18+, written
-            in TypeScript with full type definitions. Available on <a href="https://www.npmjs.com/package/agentation" target="_blank" rel="noopener noreferrer">npm</a> and <a href="https://github.com/benjitaylor/agentation" target="_blank" rel="noopener noreferrer">GitHub</a>.
+            in TypeScript with full type definitions. Source available on <a href="https://github.com/ExploreInsight/agentnote" target="_blank" rel="noopener noreferrer">GitHub</a>.
           </p>
           <p>
-            Made by <a href="https://x.com/benjitaylor" target="_blank" rel="noopener noreferrer">Benji Taylor</a>, <a href="https://x.com/seldom" target="_blank" rel="noopener noreferrer">Dennis Jin</a>, and <a href="https://x.com/alexvanderzon" target="_blank" rel="noopener noreferrer">Alex Vanderzon</a>.<br />
+            Based on Agentation, made by <a href="https://x.com/benjitaylor" target="_blank" rel="noopener noreferrer">Benji Taylor</a>, <a href="https://x.com/seldom" target="_blank" rel="noopener noreferrer">Dennis Jin</a>, and <a href="https://x.com/alexvanderzon" target="_blank" rel="noopener noreferrer">Alex Vanderzon</a>.<br />
             See <a href="https://benji.org/annotating" target="_blank" rel="noopener noreferrer">the original post</a> for
             more on the motivation behind the project.
           </p>

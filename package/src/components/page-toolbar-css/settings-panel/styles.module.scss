@@ -76,13 +76,18 @@
   right: 5px;
   bottom: calc(100% + 0.5rem);
   z-index: 1;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: #1c1c1c;
   border-radius: 16px;
   padding: 12px 0;
   // The toolbar contracts independently; keep panel contents stable on exit.
   width: 253px;
   max-width: calc(100vw - 20px);
+  box-sizing: border-box;
+  max-height: calc(100vh - 76px);
+  max-height: calc(100dvh - 76px);
   cursor: default;
   opacity: 1;
   box-shadow:
@@ -163,14 +168,15 @@
 }
 
 .settingsPanelContainer {
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
   position: relative;
   display: flex;
   padding: 0 16px;
 }
 
 // =============================================================================
-// Pages (main / automations)
+// Settings pages
 // =============================================================================
 
 .settingsPage {
@@ -190,7 +196,7 @@
   pointer-events: none;
 }
 
-.automationsPage {
+.settingsSubpage {
   position: absolute;
   top: 0;
   left: 24px;
@@ -207,7 +213,7 @@
   pointer-events: none;
 }
 
-.automationsPage.slideIn {
+.settingsSubpage.slideIn {
   transform: translateX(-24px);
   opacity: 1;
   pointer-events: auto;
@@ -512,6 +518,10 @@
   gap: 6px;
 }
 
+.forwardChevron svg {
+  transform: rotate(180deg);
+}
+
 // =============================================================================
 // Automations page
 // =============================================================================
@@ -572,6 +582,56 @@
 
   [data-agentation-theme="light"] & {
     color: rgba(0, 0, 0, 0.5);
+  }
+}
+
+.shortcutSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shortcutField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shortcutInput,
+.resetShortcutsButton {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  [data-agentation-theme="light"] & {
+    border-color: rgba(0, 0, 0, 0.14);
+    background: rgba(0, 0, 0, 0.03);
+    color: rgba(0, 0, 0, 0.85);
+  }
+}
+
+.shortcutStatus {
+  min-height: 28px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 11px;
+  line-height: 14px;
+
+  [data-agentation-theme="light"] & {
+    color: rgba(0, 0, 0, 0.65);
   }
 }
 

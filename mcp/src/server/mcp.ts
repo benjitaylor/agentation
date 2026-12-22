@@ -294,6 +294,7 @@ type Session = {
 
 type Annotation = {
   id: string;
+  feedbackNumber?: number;
   sessionId: string;
   comment: string;
   element: string;
@@ -346,6 +347,7 @@ function mapAnnotationForMcp(a: Annotation) {
     intent: a.intent,
     severity: a.severity,
     timestamp: a.timestamp,
+    ...(a.feedbackNumber !== undefined ? { feedbackNumber: a.feedbackNumber } : {}),
     nearbyText: a.nearbyText,
     reactComponents: a.reactComponents,
     ...(a.sourceFile ? { sourceFile: a.sourceFile } : {}),

@@ -1,8 +1,8 @@
 /**
- * Agentation MCP Server
+ * AgentNote MCP Server
  *
  * This package provides an MCP server for AI coding agents to interact
- * with web page annotations from the Agentation toolbar.
+ * with web page annotations from the AgentNote toolbar.
  */
 
 // Re-export server functions

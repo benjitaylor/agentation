@@ -169,7 +169,7 @@ export default function OutputPage() {
   return (
     <>
       <article className="article">
-      <DocHeader title="Output" description="How Agentation structures feedback for AI agents" />
+      <DocHeader title="Output" description="How AgentNote structures feedback for AI agents" />
 
       <section>
         <p>
@@ -217,7 +217,7 @@ export default function OutputPage() {
       <section>
         <h2>Source file detection</h2>
         <p>
-          In development mode, Agentation automatically detects the source file and line number
+          In development mode, AgentNote automatically detects the source file and line number
           for annotated elements (e.g., <code>src/components/Button.tsx:42</code>).
           This works with Vite, Next.js, Webpack, and Turbopack. Agents can use the <strong>Source</strong> line
           to jump directly to the right file instead of searching.
@@ -248,7 +248,7 @@ export default function OutputPage() {
       <section>
         <h2 id="custom-copy">Copy just what you need</h2>
         <p>The detail levels above apply to markdown output. With <code>copyFormat</code>, Copy can instead return source paths, CSS classes or an identifying attribute.</p>
-        <CodeBlock code={`<Agentation appName="Checkout preview" copyFormat={{ attribute: "data-qa" }} />`} />
+        <CodeBlock code={`<AgentNote appName="Checkout preview" copyFormat={{ attribute: "data-qa" }} />`} />
         <p>Metadata values appear once per line, without duplicates. Missing values do not replace your clipboard. Send retains the structured markdown and annotations, regardless of your Copy format.</p>
         <DocLinks links={[{ href: "/api#copy-formats", label: "Configure copy formats and callbacks" }]} />
       </section>

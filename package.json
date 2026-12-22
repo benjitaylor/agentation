@@ -1,16 +1,14 @@
 {
-  "name": "agentation-monorepo",
+  "name": "agentnote-monorepo",
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter agentation watch & pnpm --filter feedback-tool-example dev",
-    "build": "pnpm --filter agentation build",
+    "dev": "pnpm --filter @exploreinsight/agentnote watch & pnpm --filter feedback-tool-example dev",
+    "build": "pnpm --filter @exploreinsight/agentnote build",
     "example": "pnpm --filter feedback-tool-example dev",
     "pack": "cd package && pnpm pack",
-    "mcp": "pnpm --filter agentation-mcp start",
-    "publish:agentation": "pnpm --filter agentation publish --access public",
-    "publish:mcp": "pnpm --filter agentation-mcp publish --access public",
-    "publish:all": "pnpm publish:agentation && pnpm publish:mcp"
+    "pack:local": "pnpm --filter @exploreinsight/agentnote build && pnpm --filter @exploreinsight/agentnote-mcp build && mkdir -p \"$HOME/.local/share/agentnote\" && pnpm --filter @exploreinsight/agentnote pack --pack-destination \"$HOME/.local/share/agentnote\" && pnpm --filter @exploreinsight/agentnote-mcp pack --pack-destination \"$HOME/.local/share/agentnote\"",
+    "mcp": "pnpm --filter @exploreinsight/agentnote-mcp start"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
@@ -20,5 +18,6 @@
     "overrides": {
       "next>postcss": "^8.5.23"
     }
-  }
+  },
+  "packageManager": "pnpm@10.34.10"
 }

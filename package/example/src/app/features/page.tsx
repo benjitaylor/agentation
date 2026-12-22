@@ -11,7 +11,7 @@ export default function FeaturesPage() {
   return (
     <>
       <article className="article">
-      <DocHeader title="Features" description="Everything Agentation can do" />
+      <DocHeader title="Features" description="Everything AgentNote can do" />
 
       <section>
         <h2 id="annotation-modes">Annotation modes</h2>
@@ -51,7 +51,7 @@ export default function FeaturesPage() {
       <section>
         <h2 id="smart-identification">Smart identification</h2>
         <p>
-          Agentation automatically identifies elements in a way that&rsquo;s useful for code search.
+          AgentNote automatically identifies elements in a way that&rsquo;s useful for code search.
           This makes it easy for agents to <code>grep</code> for the exact element in your codebase.
         </p>
         <SmartIdentificationDemo />
@@ -69,7 +69,7 @@ export default function FeaturesPage() {
       <section>
         <h2 id="react-detection">React component detection</h2>
         <p>
-          Agentation detects React component hierarchies automatically.
+          AgentNote detects React component hierarchies automatically.
           When you hover over an element, you&rsquo;ll see the full component tree, making it easy for AI agents to locate the exact component in your codebase.
         </p>
         <ReactDetectionDemo />
@@ -102,16 +102,26 @@ export default function FeaturesPage() {
 
       <section>
         <h2 id="keyboard-shortcuts">Keyboard shortcuts</h2>
+        <p>Switch to browsing mode to use the website normally while keeping your comments panel open. Return to feedback mode when you want to annotate again. A draft note resumes when you return to its page.</p>
+        <p>Customize the feedback mode and comments panel shortcuts under Settings → Keyboard shortcuts. The table shows the defaults.</p>
         <ReferenceTable label="Keyboard shortcuts">
             <thead><tr><th scope="col">Key</th><th scope="col">Action</th></tr></thead>
           <tbody>
             <tr>
               <td><code>Cmd+Shift+F</code> / <code>Ctrl+Shift+F</code></td>
-              <td>Toggle feedback mode</td>
+              <td>Switch browsing / feedback mode</td>
+            </tr>
+            <tr>
+              <td><code>Cmd+Shift+L</code> / <code>Ctrl+Shift+L</code></td>
+              <td>Toggle website comments panel</td>
             </tr>
             <tr>
               <td><code>Esc</code></td>
               <td>Close toolbar or cancel</td>
+            </tr>
+            <tr>
+              <td><code>Shift</code> (hold)</td>
+              <td>Hover or click the parent of the element under the pointer</td>
             </tr>
             <tr>
               <td><code>L</code></td>
@@ -140,7 +150,7 @@ export default function FeaturesPage() {
           </tbody>
         </ReferenceTable>
         <DocNote>
-          Single-key shortcuts work while the toolbar is open, and all shortcuts are disabled when typing in an input field. Cmd+Shift+F and Esc also work while it is closed.
+          Single-key shortcuts work while the toolbar is open. The two customizable shortcuts work in browsing mode too. Host input fields retain normal keyboard behavior, and the mode shortcut also works while composing a note.
         </DocNote>
       </section>
 
@@ -158,7 +168,7 @@ export default function FeaturesPage() {
 
       <section>
         <h2 id="settings">Settings</h2>
-        <p>The <svg style={{ display: 'inline-block', verticalAlign: '-0.38em', width: '1.5em', height: '1.5em', margin: '0 -0.1em' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.6504 5.81117C10.9939 4.39628 13.0061 4.39628 13.3496 5.81117C13.5715 6.72517 14.6187 7.15891 15.4219 6.66952C16.6652 5.91193 18.0881 7.33479 17.3305 8.57815C16.8411 9.38134 17.2748 10.4285 18.1888 10.6504C19.6037 10.9939 19.6037 13.0061 18.1888 13.3496C17.2748 13.5715 16.8411 14.6187 17.3305 15.4219C18.0881 16.6652 16.6652 18.0881 15.4219 17.3305C14.6187 16.8411 13.5715 17.2748 13.3496 18.1888C13.0061 19.6037 10.9939 19.6037 10.6504 18.1888C10.4285 17.2748 9.38135 16.8411 8.57815 17.3305C7.33479 18.0881 5.91193 16.6652 6.66952 15.4219C7.15891 14.6187 6.72517 13.5715 5.81117 13.3496C4.39628 13.0061 4.39628 10.9939 5.81117 10.6504C6.72517 10.4285 7.15891 9.38134 6.66952 8.57815C5.91193 7.33479 7.33479 5.91192 8.57815 6.66952C9.38135 7.15891 10.4285 6.72517 10.6504 5.81117Z"/><circle cx="12" cy="12" r="2.5"/></svg> icon lets you customize Agentation to fit your workflow.</p>
+        <p>The <svg style={{ display: 'inline-block', verticalAlign: '-0.38em', width: '1.5em', height: '1.5em', margin: '0 -0.1em' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M10.6504 5.81117C10.9939 4.39628 13.0061 4.39628 13.3496 5.81117C13.5715 6.72517 14.6187 7.15891 15.4219 6.66952C16.6652 5.91193 18.0881 7.33479 17.3305 8.57815C16.8411 9.38134 17.2748 10.4285 18.1888 10.6504C19.6037 10.9939 19.6037 13.0061 18.1888 13.3496C17.2748 13.5715 16.8411 14.6187 17.3305 15.4219C18.0881 16.6652 16.6652 18.0881 15.4219 17.3305C14.6187 16.8411 13.5715 17.2748 13.3496 18.1888C13.0061 19.6037 10.9939 19.6037 10.6504 18.1888C10.4285 17.2748 9.38135 16.8411 8.57815 17.3305C7.33479 18.0881 5.91193 16.6652 6.66952 15.4219C7.15891 14.6187 6.72517 13.5715 5.81117 13.3496C4.39628 13.0061 4.39628 10.9939 5.81117 10.6504C6.72517 10.4285 7.15891 9.38134 6.66952 8.57815C5.91193 7.33479 7.33479 5.91192 8.57815 6.66952C9.38135 7.15891 10.4285 6.72517 10.6504 5.81117Z"/><circle cx="12" cy="12" r="2.5"/></svg> icon lets you customize AgentNote to fit your workflow.</p>
         <SettingsDemo />
       </section>
 
