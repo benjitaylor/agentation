@@ -78,6 +78,7 @@ npx agentation-mcp help      # Show help`}
             language="bash"
             code={`--port <port>      # HTTP server port (default: 4747)
 --mcp-only         # Skip HTTP server, only run MCP on stdio
+--channel          # Wake Claude Code when Send is clicked
 --http-url <url>   # HTTP server URL for MCP to fetch from
 --host <address>   # Interface to bind (default: loopback only)`}
           />

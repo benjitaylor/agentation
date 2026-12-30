@@ -275,6 +275,7 @@ if (command === "init") {
     const args = process.argv.slice(3);
     let port = 4747;
     let mcpOnly = false;
+    let channel = false;
     let httpUrl = "http://localhost:4747";
     let apiKeyArg: string | undefined;
     let host: string | undefined = process.env.AGENTATION_HOST?.trim() || undefined;
@@ -296,6 +297,9 @@ if (command === "init") {
       }
       if (args[i] === "--mcp-only") {
         mcpOnly = true;
+      }
+      if (args[i] === "--channel") {
+        channel = true;
       }
       if (args[i] === "--http-url" && args[i + 1]) {
         httpUrl = args[i + 1];
@@ -324,7 +328,7 @@ if (command === "init") {
     if (!mcpOnly) {
       startHttpServer(port, apiKey, { host });
     }
-    startMcpServer(httpUrl).catch((err) => {
+    startMcpServer(httpUrl, { channel }).catch((err) => {
       console.error("MCP server error:", err);
       process.exit(1);
     });
@@ -342,6 +346,7 @@ Usage:
 Server Options:
   --port <port>      HTTP server port (default: 4747)
   --mcp-only         Skip HTTP server, only run MCP on stdio
+  --channel          Wake Claude Code when Send is clicked (needs its channels flag)
   --http-url <url>   HTTP server URL for MCP to fetch from
   --api-key <key>    API key for cloud storage (or set AGENTATION_API_KEY env var)
   --host <address>   Interface to bind (default: loopback only; or set AGENTATION_HOST)

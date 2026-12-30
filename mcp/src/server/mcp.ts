@@ -733,14 +733,69 @@ export async function handleTool(name: string, args: unknown, signal?: AbortSign
 }
 
 // -----------------------------------------------------------------------------
+// Claude Code channel
+// -----------------------------------------------------------------------------
+
+const CHANNEL_RECONNECT_MS = 1000;
+
+const CHANNEL_INSTRUCTIONS =
+  "A message from the agentation channel means the user clicked Send in the browser toolbar. " +
+  "Fetch the notes with agentation_get_all_pending, act on them, then call agentation_resolve for each one.";
+
+/**
+ * Wake Claude Code whenever the user clicks Send. Reconnects, because the HTTP
+ * server may start later than this one or belong to another agent session.
+ *
+ * The message never contains page content: any page the server accepts can
+ * request an action, and the text lands in the agent's conversation unasked.
+ *
+ * @see https://code.claude.com/docs/en/channels-reference
+ */
+async function forwardSendToChannel(server: Server, signal: AbortSignal): Promise<void> {
+  const headers: Record<string, string> = { Accept: "text/event-stream" };
+  if (apiKey) {
+    headers["x-api-key"] = apiKey;
+  }
+
+  while (!signal.aborted) {
+    try {
+      const res = await fetch(`${httpBaseUrl}/events?agent=true`, { headers, signal });
+      if (res.ok && res.body) {
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for await (const chunk of res.body) {
+          buffer += decoder.decode(chunk, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (line === "event: action.requested") {
+              await server.notification({
+                method: "notifications/claude/channel",
+                params: { content: "The user clicked Send. Their notes are ready." },
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Unreachable or disconnected: try again below.
+    }
+    await new Promise((resolve) => setTimeout(resolve, CHANNEL_RECONNECT_MS));
+  }
+}
+
+// -----------------------------------------------------------------------------
 // Server
 // -----------------------------------------------------------------------------
 
 /**
  * Create and start the MCP server on stdio.
  * @param baseUrl - Optional HTTP server URL to fetch from (default: http://localhost:4747)
+ * @param options.channel - Push to Claude Code when the user clicks Send. Off by default, because
+ *   Claude Code silently drops the message unless it was started with this server as a channel,
+ *   and the toolbar would then report a delivery that never happened.
  */
-export async function startMcpServer(baseUrl?: string): Promise<void> {
+export async function startMcpServer(baseUrl?: string, options: { channel?: boolean } = {}): Promise<void> {
   if (baseUrl) {
     setHttpBaseUrl(baseUrl);
   }
@@ -753,7 +808,9 @@ export async function startMcpServer(baseUrl?: string): Promise<void> {
     {
       capabilities: {
         tools: {},
+        ...(options.channel && { experimental: { "claude/channel": {} } }),
       },
+      ...(options.channel && { instructions: CHANNEL_INSTRUCTIONS }),
     }
   );
 
@@ -775,6 +832,12 @@ export async function startMcpServer(baseUrl?: string): Promise<void> {
 
   // Connect via stdio
   const transport = new StdioServerTransport();
+  if (options.channel) {
+    const controller = new AbortController();
+    server.oninitialized = () => void forwardSendToChannel(server, controller.signal);
+    // The stdio transport does not notice that the agent is gone, and an open stream keeps the process alive.
+    process.stdin.once("end", () => controller.abort());
+  }
   await server.connect(transport);
 
   // Log startup message with connection details
