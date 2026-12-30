@@ -135,6 +135,7 @@ function initDatabase(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_annotations_session ON annotations(session_id);
+    CREATE INDEX IF NOT EXISTS idx_annotations_dedupe ON annotations(session_id, timestamp, element_path);
     CREATE INDEX IF NOT EXISTS idx_events_session_seq ON events(session_id, sequence);
     CREATE INDEX IF NOT EXISTS idx_events_user ON events(user_id);
   `);
@@ -350,6 +351,15 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
       )
     `),
     getAnnotation: db.prepare("SELECT * FROM annotations WHERE id = ?"),
+    findDuplicateAnnotation: db.prepare(`
+      SELECT * FROM annotations
+      WHERE session_id = @sessionId
+        AND timestamp = @timestamp
+        AND element_path = @elementPath
+        AND comment = @comment
+        AND COALESCE(kind, 'feedback') = @kind
+      LIMIT 1
+    `),
     getAnnotationsBySession: db.prepare("SELECT * FROM annotations WHERE session_id = ? ORDER BY timestamp"),
     getPendingAnnotations: db.prepare("SELECT * FROM annotations WHERE session_id = ? AND status = 'pending' ORDER BY timestamp"),
     deleteAnnotation: db.prepare("DELETE FROM annotations WHERE id = ?"),
@@ -451,6 +461,17 @@ export function createSQLiteStore(dbPath?: string): AFSStore {
     ): Annotation | undefined {
       const session = this.getSession(sessionId);
       if (!session) return undefined;
+
+      const existing = stmts.findDuplicateAnnotation.get({
+        sessionId,
+        timestamp: data.timestamp,
+        elementPath: data.elementPath,
+        comment: data.comment,
+        kind: data.kind ?? "feedback",
+      }) as Record<string, unknown> | undefined;
+      if (existing) {
+        return rowToAnnotation(existing);
+      }
 
       const annotation: Annotation = {
         ...data,

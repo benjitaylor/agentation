@@ -156,6 +156,19 @@ function createMemoryStore(): AFSStore {
       const session = sessions.get(sessionId);
       if (!session) return undefined;
 
+      const kind = data.kind ?? "feedback";
+      for (const existing of annotations.values()) {
+        if (
+          existing.sessionId === sessionId &&
+          existing.timestamp === data.timestamp &&
+          existing.elementPath === data.elementPath &&
+          existing.comment === data.comment &&
+          (existing.kind ?? "feedback") === kind
+        ) {
+          return existing;
+        }
+      }
+
       const annotation: Annotation = {
         ...data,
         id: generateId(),

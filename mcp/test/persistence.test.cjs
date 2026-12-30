@@ -93,3 +93,16 @@ test('rearrange geometry updates are persisted alongside its note',t=>{
  assert.equal(store.getAnnotation(a.id).rearrange.currentRect.y,99);
  assert.equal(store.getAnnotation(a.id).comment,'Keep this note');
 });
+test('duplicate addAnnotation calls return the existing annotation without creating duplicate rows or events',t=>{
+ const path=fixture(t);const store=createSQLiteStore(path);t.after(()=>store.close());
+ const session=store.createSession('http://review.localhost');
+ const first=store.addAnnotation(session.id,sample);
+ const second=store.addAnnotation(session.id,{...sample});
+ assert.equal(second.id,first.id);
+ assert.equal(store.getSessionWithAnnotations(session.id).annotations.length,1);
+ const createdEvents=store.getEventsSince(session.id,0).filter(e=>e.type==='annotation.created');
+ assert.equal(createdEvents.length,1);
+ const distinct=store.addAnnotation(session.id,{...sample,comment:'Different note'});
+ assert.notEqual(distinct.id,first.id);
+ assert.equal(store.getSessionWithAnnotations(session.id).annotations.length,2);
+});
