@@ -89,9 +89,20 @@ agentation-mcp help                    # Show help
 ```bash
 --port <port>      # HTTP server port (default: 4747)
 --mcp-only         # Skip HTTP server, only run MCP on stdio
+--channel          # Wake Claude Code when Send is clicked
 --http-url <url>   # HTTP server URL for MCP to fetch from
 --host <address>   # Interface to bind (default: loopback only)
 ```
+
+### Wake Claude Code on Send
+
+With `--channel`, clicking [Send](https://agentation.com/features#toolbar-controls) wakes an idle Claude Code session through a [channel](https://code.claude.com/docs/en/channels-reference), so it does not have to keep watching. Channels are in research preview, so start Claude Code with this flag, where `agentation` is the name of the server in your MCP config:
+
+```bash
+claude --dangerously-load-development-channels server:agentation
+```
+
+The toolbar does not request the action itself yet. Call `POST /sessions/:id/action` from [`onSubmit`](https://agentation.com/api#props).
 
 ## MCP Tools
 
