@@ -129,6 +129,42 @@ const shadowCss = [
   settingsPanelCss,
   switchCss,
 ].join("\n");
+
+function annotationFingerprint(a: Annotation): string {
+  return `${a.kind ?? "feedback"}\0${a.timestamp}\0${a.elementPath}\0${a.comment}`;
+}
+
+function dedupeAnnotations(list: Annotation[], seenKeys?: ReadonlySet<string>): Annotation[] {
+  const seenIds = new Set<string>();
+  const keys = seenKeys ? new Set(seenKeys) : new Set<string>();
+  const out: Annotation[] = [];
+  for (const a of list) {
+    const key = annotationFingerprint(a);
+    if (seenIds.has(a.id) || keys.has(key)) continue;
+    seenIds.add(a.id);
+    keys.add(key);
+    out.push(a);
+  }
+  return out;
+}
+
+async function uploadAnnotationsSequentially(
+  items: Annotation[],
+  upload: (annotation: Annotation) => Promise<Annotation>,
+  logPrefix: string,
+): Promise<Annotation[]> {
+  const result = [...items];
+  for (let i = 0; i < items.length; i++) {
+    try {
+      result[i] = await upload(items[i]);
+    } catch (error) {
+      console.warn(logPrefix, error);
+      // Stop on the first failure so offline/saturated servers aren't flooded.
+      break;
+    }
+  }
+  return result;
+}
 /**
  * Composes element identification with React component detection.
  * This is the boundary where we combine framework-agnostic element ID
@@ -810,6 +846,7 @@ function PageFeedbackToolbarForRoute({
   const lastElementUpdateRef = useRef(0);
   const recentlyAddedIdRef = useRef<string | null>(null);
   const prevConnectionStatusRef = useRef<typeof connectionStatus | null>(null);
+  const reconnectSyncInFlightRef = useRef(false);
   const DRAG_THRESHOLD = 8;
   const ELEMENT_UPDATE_THROTTLE = 50; // Faster updates since no React re-renders
 
@@ -947,7 +984,8 @@ function PageFeedbackToolbarForRoute({
           try {
             const beforeJoin = loadAnnotations<Annotation>(pathname);
             const session = scopeSession(await getSession(endpoint, sessionIdToJoin));
-            existingLayoutAnnotations.current = session.annotations.filter(a => a.kind === "placement" || a.kind === "rearrange");
+            const serverAnnotations = dedupeAnnotations(session.annotations);
+            existingLayoutAnnotations.current = serverAnnotations.filter(a => a.kind === "placement" || a.kind === "rearrange");
             if (routeAlive.current) {
               setCurrentSessionId(session.id);
               setConnectionStatus("connected");
@@ -961,13 +999,12 @@ function PageFeedbackToolbarForRoute({
             // 3. Annotations marked as synced to THIS session but missing from server
             //    (handles server-side deletion)
             const allLocalAnnotations = loadAnnotations<Annotation>(pathname).filter(isRenderableAnnotation);
-            const serverIds = new Set(session.annotations.map((a) => a.id));
-            const localToMerge = allLocalAnnotations.filter((a) => {
-              // If it exists on server, don't re-upload
-              if (serverIds.has(a.id)) return false;
-              // Otherwise, needs to be synced (whether never synced, synced elsewhere, or missing from server)
-              return true;
-            });
+            const serverIds = new Set(serverAnnotations.map((a) => a.id));
+            const serverKeys = new Set(serverAnnotations.map(annotationFingerprint));
+            const localToMerge = dedupeAnnotations(
+              allLocalAnnotations.filter((a) => !serverIds.has(a.id)),
+              serverKeys,
+            );
 
             // Sync unsynced local annotations to this session
             if (localToMerge.length > 0) {
@@ -975,35 +1012,25 @@ function PageFeedbackToolbarForRoute({
                 typeof window !== "undefined" ? window.location.origin : "";
               const pageUrl = `${baseUrl}${pathname}`;
 
-              const results = await Promise.allSettled(
-                localToMerge.map((annotation) =>
+              const syncedAnnotations = await uploadAnnotationsSequentially(
+                localToMerge,
+                (annotation) =>
                   syncPageAnnotation(endpoint, session.id, {
                     ...annotation,
                     sessionId: session.id,
                     url: pageUrl,
                   }),
-                ),
+                "[Agentation] Failed to sync annotation:",
               );
 
-              const syncedAnnotations = results.map((result, i) => {
-                if (result.status === "fulfilled") {
-                  return result.value;
-                }
-                console.warn(
-                  "[Agentation] Failed to sync annotation:",
-                  result.reason,
-                );
-                return localToMerge[i];
-              });
-
               // Mark merged annotations as synced
-              const allAnnotations = [
-                ...session.annotations,
+              const allAnnotations = dedupeAnnotations([
+                ...serverAnnotations,
                 ...syncedAnnotations,
-              ];
+              ]);
               applySessionFeedback(beforeJoin, allAnnotations, session.id);
             } else {
-              applySessionFeedback(beforeJoin, session.annotations, session.id);
+              applySessionFeedback(beforeJoin, serverAnnotations, session.id);
             }
           } catch (joinError) {
             // Session doesn't exist or expired - will create new below
@@ -1039,8 +1066,10 @@ function PageFeedbackToolbarForRoute({
           const syncPromises: Promise<void>[] = [];
           for (const [pagePath, annotations] of allAnnotations) {
             // Filter to only unsynced annotations
-            const unsyncedAnnotations = annotations.filter(
-              (a) => isRenderableAnnotation(a) && !(a as Annotation & { _syncedTo?: string })._syncedTo,
+            const unsyncedAnnotations = dedupeAnnotations(
+              annotations.filter(
+                (a) => isRenderableAnnotation(a) && !(a as Annotation & { _syncedTo?: string })._syncedTo,
+              ),
             );
             if (unsyncedAnnotations.length === 0) continue;
 
@@ -1055,27 +1084,16 @@ function PageFeedbackToolbarForRoute({
                     ? session
                     : await createSession(endpoint, pageUrl);
 
-                  const results = await Promise.allSettled(
-                    unsyncedAnnotations.map((annotation) =>
+                  const syncedAnnotations = await uploadAnnotationsSequentially(
+                    unsyncedAnnotations,
+                    (annotation) =>
                       syncPageAnnotation(endpoint, targetSession.id, {
                         ...annotation,
                         sessionId: targetSession.id,
                         url: pageUrl,
                       }),
-                    ),
+                    "[Agentation] Failed to sync annotation:",
                   );
-
-                  // Mark synced annotations and update local state for current page
-                  const syncedAnnotations = results.map((result, i) => {
-                    if (result.status === "fulfilled") {
-                      return result.value;
-                    }
-                    console.warn(
-                      "[Agentation] Failed to sync annotation:",
-                      result.reason,
-                    );
-                    return unsyncedAnnotations[i];
-                  });
 
                   applySessionFeedback(unsyncedAnnotations, syncedAnnotations, targetSession.id, pagePath);
                 } catch (err) {
@@ -1214,8 +1232,11 @@ function PageFeedbackToolbarForRoute({
     prevConnectionStatusRef.current = connectionStatus;
 
     if (wasDisconnected && isNowConnected) {
+      if (reconnectSyncInFlightRef.current) return;
       // Sync any local annotations that aren't on the server
       const syncLocalAnnotations = async () => {
+        if (reconnectSyncInFlightRef.current) return;
+        reconnectSyncInFlightRef.current = true;
         try {
           const localAnnotations = loadAnnotations<Annotation>(pathname).filter(isRenderableAnnotation);
           if (localAnnotations.length === 0) return;
@@ -1231,7 +1252,7 @@ function PageFeedbackToolbarForRoute({
             // Try to get existing session
             try {
               const session = scopeSession(await getSession(endpoint, sessionId));
-              serverAnnotations = session.annotations;
+              serverAnnotations = dedupeAnnotations(session.annotations);
             } catch {
               // Session doesn't exist anymore, create new one
               sessionId = null;
@@ -1248,33 +1269,36 @@ function PageFeedbackToolbarForRoute({
 
           // Find annotations that need syncing
           const serverIds = new Set(serverAnnotations.map((a) => a.id));
-          const unsyncedLocal = localAnnotations.filter((a) => !serverIds.has(a.id));
+          const serverKeys = new Set(serverAnnotations.map(annotationFingerprint));
+          const dedupedLocal = dedupeAnnotations(localAnnotations);
+          const hadLocalDuplicates = dedupedLocal.length < localAnnotations.length;
+          const unsyncedLocal = dedupeAnnotations(
+            dedupedLocal.filter((a) => !serverIds.has(a.id)),
+            serverKeys,
+          );
 
-          if (unsyncedLocal.length > 0) {
-            const results = await Promise.allSettled(
-              unsyncedLocal.map((annotation) =>
-                syncPageAnnotation(endpoint, sessionId!, {
-                  ...annotation,
-                  sessionId: sessionId!,
-                  url: pageUrl,
-                })
-              )
-            );
-
-            const syncedAnnotations = results.map((result, i) => {
-              if (result.status === "fulfilled") {
-                return result.value;
-              }
-              console.warn("[Agentation] Failed to sync annotation on reconnect:", result.reason);
-              return unsyncedLocal[i];
-            });
+          if (unsyncedLocal.length > 0 || hadLocalDuplicates) {
+            const syncedAnnotations = unsyncedLocal.length > 0
+              ? await uploadAnnotationsSequentially(
+                  unsyncedLocal,
+                  (annotation) =>
+                    syncPageAnnotation(endpoint, sessionId!, {
+                      ...annotation,
+                      sessionId: sessionId!,
+                      url: pageUrl,
+                    }),
+                  "[Agentation] Failed to sync annotation on reconnect:",
+                )
+              : [];
 
             // Update local state with server + synced annotations
-            const allAnnotations = [...serverAnnotations, ...syncedAnnotations];
+            const allAnnotations = dedupeAnnotations([...serverAnnotations, ...syncedAnnotations]);
             applySessionFeedback(localAnnotations, allAnnotations, sessionId!);
           }
         } catch (err) {
           console.warn("[Agentation] Failed to sync on reconnect:", err);
+        } finally {
+          reconnectSyncInFlightRef.current = false;
         }
       };
 

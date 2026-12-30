@@ -108,3 +108,34 @@ it.each([
     method: "PATCH", body: JSON.stringify({ comment: "Keep edit during upload" }),
   } : { method: "DELETE" })));
 });
+
+it("deduplicates localStorage entries matching a server fingerprint on join and stops upload waves on first error", async () => {
+  const ts = Date.now();
+  const localDupA: Annotation = { ...note("local-1"), timestamp: ts, comment: "Duplicate note" };
+  const localDupB: Annotation = { ...note("local-2"), timestamp: ts, comment: "Duplicate note" };
+  const unsynced1: Annotation = { ...note("unsynced-1"), timestamp: ts + 1, comment: "First unsynced" };
+  const unsynced2: Annotation = { ...note("unsynced-2"), timestamp: ts + 2, comment: "Second unsynced" };
+  saveAnnotations("/reconnect-test", [localDupA, localDupB, unsynced1, unsynced2]);
+
+  const serverNote: Annotation = { ...localDupA, id: "server-1", sessionId: "session" };
+  const postBodies: string[] = [];
+  const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+    if (url.endsWith("/sessions/session/annotations") && options?.method === "POST") {
+      postBodies.push(String(options.body));
+      return Promise.resolve({ ok: false, status: 500, json: async () => ({}) });
+    }
+    return response(url.endsWith("/health") ? {} : { id: "session", annotations: [serverNote] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<PageFeedbackToolbarCSS endpoint="http://reconnect.test" sessionId="session" />);
+  await waitFor(() => expect(postBodies.length).toBe(1));
+  await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+
+  // Only the first unsynced note was attempted (stopped on first error; server-matched duplicates were skipped)
+  expect(postBodies).toHaveLength(1);
+  expect(JSON.parse(postBodies[0]).comment).toBe("First unsynced");
+  // Local storage was deduplicated without losing unsynced notes
+  const stored = loadAnnotations<Annotation>("/reconnect-test");
+  expect(stored.map((a) => a.comment)).toEqual(["Duplicate note", "First unsynced", "Second unsynced"]);
+});
