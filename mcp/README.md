@@ -96,13 +96,13 @@ agentation-mcp help                    # Show help
 
 ### Wake Claude Code on Send
 
-With `--channel`, clicking Send wakes an idle Claude Code session through a [channel](https://code.claude.com/docs/en/channels-reference), so it does not have to keep watching. Channels are in research preview, so start Claude Code with this flag, where `agentation` is the name of the server in your MCP config:
+With `--channel`, clicking [Send](https://agentation.com/features#toolbar-controls) wakes an idle Claude Code session through a [channel](https://code.claude.com/docs/en/channels-reference), so it does not have to keep watching. Channels are in research preview, so start Claude Code with this flag, where `agentation` is the name of the server in your MCP config:
 
 ```bash
 claude --dangerously-load-development-channels server:agentation
 ```
 
-The toolbar does not request the action itself yet. Call `POST /sessions/:id/action` from `onSubmit`.
+The toolbar does not request the action itself yet. Call `POST /sessions/:id/action` from [`onSubmit`](https://agentation.com/api#props).
 
 ## MCP Tools
 
