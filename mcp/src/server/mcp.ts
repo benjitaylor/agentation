@@ -743,11 +743,7 @@ const CHANNEL_INSTRUCTIONS =
   "Fetch the notes with agentation_get_all_pending, act on them, then call agentation_resolve for each one.";
 
 /**
- * Wake Claude Code whenever the user clicks Send. Reconnects, because the HTTP
- * server may start later than this one or belong to another agent session.
- *
- * The message never contains page content: any page the server accepts can
- * request an action, and the text lands in the agent's conversation unasked.
+ * The message never includes page content, which could carry a prompt injection.
  *
  * @see https://code.claude.com/docs/en/channels-reference
  */
@@ -757,28 +753,34 @@ async function forwardSendToChannel(server: Server, signal: AbortSignal): Promis
     headers["x-api-key"] = apiKey;
   }
 
+  let failureLogged = false;
   while (!signal.aborted) {
     try {
       const res = await fetch(`${httpBaseUrl}/events?agent=true`, { headers, signal });
-      if (res.ok && res.body) {
-        const decoder = new TextDecoder();
-        let buffer = "";
-        for await (const chunk of res.body) {
-          buffer += decoder.decode(chunk, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
-          for (const line of lines) {
-            if (line === "event: action.requested") {
-              await server.notification({
-                method: "notifications/claude/channel",
-                params: { content: "The user clicked Send. Their notes are ready." },
-              });
-            }
+      if (!res.ok || !res.body) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      failureLogged = false;
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for await (const chunk of res.body) {
+        buffer += decoder.decode(chunk, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (line === "event: action.requested") {
+            await server.notification({
+              method: "notifications/claude/channel",
+              params: { content: "The user clicked Send. Their notes are ready." },
+            });
           }
         }
       }
-    } catch {
-      // Unreachable or disconnected: try again below.
+    } catch (err) {
+      if (!signal.aborted && !failureLogged) {
+        failureLogged = true;
+        console.error(`[MCP] Channel cannot reach ${httpBaseUrl}, retrying:`, err instanceof Error ? err.message : err);
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, CHANNEL_RECONNECT_MS));
   }
@@ -791,9 +793,7 @@ async function forwardSendToChannel(server: Server, signal: AbortSignal): Promis
 /**
  * Create and start the MCP server on stdio.
  * @param baseUrl - Optional HTTP server URL to fetch from (default: http://localhost:4747)
- * @param options.channel - Push to Claude Code when the user clicks Send. Off by default, because
- *   Claude Code silently drops the message unless it was started with this server as a channel,
- *   and the toolbar would then report a delivery that never happened.
+ * @param options.channel - Off by default, because Claude Code silently drops the message unless started for channels
  */
 export async function startMcpServer(baseUrl?: string, options: { channel?: boolean } = {}): Promise<void> {
   if (baseUrl) {
@@ -835,7 +835,7 @@ export async function startMcpServer(baseUrl?: string, options: { channel?: bool
   if (options.channel) {
     const controller = new AbortController();
     server.oninitialized = () => void forwardSendToChannel(server, controller.signal);
-    // The stdio transport does not notice that the agent is gone, and an open stream keeps the process alive.
+    // Otherwise the open stream keeps the process alive after the agent is gone
     process.stdin.once("end", () => controller.abort());
   }
   await server.connect(transport);
